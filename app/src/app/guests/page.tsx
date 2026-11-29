@@ -65,6 +65,7 @@ export default function GuestsPage() {
   const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
   const [allocatedFamilyIds, setAllocatedFamilyIds] = useState<Set<string>>(new Set());
   const [allocatedGuestIds, setAllocatedGuestIds] = useState<Set<string>>(new Set());
+  const [totalExtraBedsRequired, setTotalExtraBedsRequired] = useState(0);
   const [sharedRoomGroups, setSharedRoomGroups] = useState<SharedRoomGroup[]>([]);
   const [roomAssignments, setRoomAssignments] = useState<Record<string, RoomAssignmentDetails>>({});
   const [weddingId, setWeddingId] = useState<string | null>(null);
@@ -85,6 +86,7 @@ export default function GuestsPage() {
       setLoading(true);
       setSharedRoomGroups([]);
       setRoomAssignments({});
+      setTotalExtraBedsRequired(0);
 
       const [weddingResult, familiesResult, membersResult, individualsResult] =
         await Promise.all([
@@ -189,11 +191,17 @@ export default function GuestsPage() {
             ? supabase.from("accommodation_hotels").select("id, hotel_name").in("id", hotelIds)
             : Promise.resolve({ data: [], error: null }),
           roomTypeIds.length
-            ? supabase.from("accommodation_room_types").select("id, room_type").in("id", roomTypeIds)
+            ? supabase.from("accommodation_room_types").select("id, room_type, occupancy_capacity").in("id", roomTypeIds)
             : Promise.resolve({ data: [], error: null }),
         ]);
         if (hotelsResult.error) console.error("Error loading hotel names:", hotelsResult.error);
         if (roomTypesResult.error) console.error("Error loading room types:", roomTypesResult.error);
+
+        const capacityByRoomType = new Map((roomTypesResult.data ?? []).map((roomType) => [roomType.id, Number(roomType.occupancy_capacity || 0)]));
+        const extraBeds = (rooms ?? []).reduce((total, room) =>
+          total + Math.max(0, Number(room.persons_allocated || 0) - (capacityByRoomType.get(room.room_type_id) ?? 0)),
+        0);
+        setTotalExtraBedsRequired(extraBeds);
 
         const hotelNames = new Map((hotelsResult.data ?? []).map((hotel) => [hotel.id, hotel.hotel_name]));
         const roomTypeNames = new Map((roomTypesResult.data ?? []).map((roomType) => [roomType.id, roomType.room_type]));
@@ -473,9 +481,24 @@ export default function GuestsPage() {
     [visibleSharedRoomGroups],
   );
 
+  function compareRsvpThenRoom(
+    rsvpA: string,
+    rsvpB: string,
+    roomA: string | null | undefined,
+    roomB: string | null | undefined,
+    nameA: string,
+    nameB: string,
+  ) {
+    const confirmedFirst =
+      Number(rsvpB === "confirmed") - Number(rsvpA === "confirmed");
+    return confirmedFirst || compareRoomAssignments(roomA, roomB, nameA, nameB);
+  }
+
   const visibleFamilies = filteredFamilies
     .filter((family) => !sharedFamilyIds.has(family.id))
-    .sort((a, b) => compareRoomAssignments(
+    .sort((a, b) => compareRsvpThenRoom(
+      a.rsvp_status,
+      b.rsvp_status,
       roomAssignments[`family:${a.id}`]?.roomNumber,
       roomAssignments[`family:${b.id}`]?.roomNumber,
       a.family_name,
@@ -483,15 +506,24 @@ export default function GuestsPage() {
     ));
   const visibleIndividuals = filteredIndividuals
     .filter((guest) => !sharedGuestIds.has(guest.id))
-    .sort((a, b) => compareRoomAssignments(
+    .sort((a, b) => compareRsvpThenRoom(
+      a.rsvp_status,
+      b.rsvp_status,
       roomAssignments[`guest:${a.id}`]?.roomNumber,
       roomAssignments[`guest:${b.id}`]?.roomNumber,
       a.full_name,
       b.full_name,
     ));
-  const sortedSharedRoomGroups = [...visibleSharedRoomGroups].sort((a, b) =>
-    compareRoomAssignments(a.roomNumber, b.roomNumber, a.hotelName, b.hotelName),
-  );
+  const sortedSharedRoomGroups = [...visibleSharedRoomGroups].sort((a, b) => {
+    const confirmedA = a.occupants.filter((occupant) =>
+      sharedOccupantDetails(occupant)?.rsvp === "confirmed",
+    ).length;
+    const confirmedB = b.occupants.filter((occupant) =>
+      sharedOccupantDetails(occupant)?.rsvp === "confirmed",
+    ).length;
+    return (confirmedB - confirmedA) ||
+      compareRoomAssignments(a.roomNumber, b.roomNumber, a.hotelName, b.hotelName);
+  });
 
   function compareRoomAssignments(
     roomA: string | null | undefined,
@@ -568,7 +600,7 @@ export default function GuestsPage() {
           </button>
         </div>
 
-        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
           <div className="rounded-xl bg-white p-4 shadow-sm">
             <p className="text-sm text-slate-500">Total Guests</p>
             <p className="mt-1 text-2xl font-bold text-slate-900">{guestSummary.total}</p>
@@ -591,6 +623,12 @@ export default function GuestsPage() {
             <p className="text-sm text-red-700">Declined</p>
             <p className="mt-1 text-2xl font-bold text-red-700">{guestSummary.declined}</p>
             <p className="mt-1 text-xs text-slate-400">Persons declined</p>
+          </div>
+
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
+            <p className="text-sm font-medium text-amber-800">Extra Beds Required</p>
+            <p className="mt-1 text-2xl font-bold text-amber-900">{totalExtraBedsRequired}</p>
+            <p className="mt-1 text-xs text-amber-700">Across allocated rooms</p>
           </div>
         </div>
 
@@ -662,7 +700,11 @@ export default function GuestsPage() {
                         </span>
                       </div>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        {group.occupants.map((occupant) => {
+                        {[...group.occupants].sort((a, b) => {
+                          const confirmedA = sharedOccupantDetails(a)?.rsvp === "confirmed";
+                          const confirmedB = sharedOccupantDetails(b)?.rsvp === "confirmed";
+                          return Number(confirmedB) - Number(confirmedA);
+                        }).map((occupant) => {
                           const details = sharedOccupantDetails(occupant);
                           if (!details) return null;
                           const content = (
