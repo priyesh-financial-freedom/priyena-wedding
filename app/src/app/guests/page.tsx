@@ -138,6 +138,11 @@ export default function GuestsPage() {
       setFamilyMembers(membersResult.data ?? []);
       setIndividualGuests(individualsResult.data ?? []);
 
+      // The directory itself should render as soon as guest records are available.
+      // Accommodation details are supplementary and must not hold the entire page in loading state.
+      setLoading(false);
+
+      try {
       // Read active room occupants from the same accommodation records used by the Accommodation module.
       const { data: activeAllocations, error: allocationsError } = await supabase
         .from("accommodation_allocations")
@@ -284,10 +289,16 @@ export default function GuestsPage() {
 
       setAllocatedFamilyIds(familyIds);
       setAllocatedGuestIds(guestIds);
-      setLoading(false);
+      } catch (accommodationError) {
+        console.error("Error loading accommodation details for guest directory:", accommodationError);
+        // Keep the guest directory usable even if accommodation data cannot be loaded.
+      }
     }
 
-    loadData();
+    loadData().catch((loadError) => {
+      console.error("Error loading guest directory:", loadError);
+      setLoading(false);
+    });
   }, [refreshGuests]);
 
   async function updateRoomRequirement(type: "family" | "guest", id: string, roomRequired: boolean, openAllocation = false) {
