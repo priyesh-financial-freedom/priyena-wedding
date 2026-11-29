@@ -10,6 +10,8 @@ import { formatDate } from "@/lib/dateUtils";
 type Hotel = {
   id: string;
   hotel_name: string;
+  check_in_date: string | null;
+  check_out_date: string | null;
 };
 
 type RoomType = {
@@ -112,8 +114,11 @@ export default function AccommodationAllocationsPage() {
     },
   ]);
 
-  const [checkIn, setCheckIn] = useState("");
-  const [checkOut, setCheckOut] = useState("");
+  const DEFAULT_CHECK_IN = "2027-01-24";
+  const DEFAULT_CHECK_OUT = "2027-01-26";
+
+  const [checkIn, setCheckIn] = useState(DEFAULT_CHECK_IN);
+  const [checkOut, setCheckOut] = useState(DEFAULT_CHECK_OUT);
   const [status, setStatus] = useState("allocated");
   const [notes, setNotes] = useState("");
 
@@ -144,7 +149,7 @@ export default function AccommodationAllocationsPage() {
     ] = await Promise.all([
       supabase
         .from("accommodation_hotels")
-        .select("id, hotel_name")
+        .select("id, hotel_name, check_in_date, check_out_date")
         .eq("wedding_id", wedding.id)
         .order("hotel_name"),
 
@@ -660,8 +665,8 @@ export default function AccommodationAllocationsPage() {
         persons: "1",
       },
     ]);
-    setCheckIn("");
-    setCheckOut("");
+    setCheckIn(DEFAULT_CHECK_IN);
+    setCheckOut(DEFAULT_CHECK_OUT);
     setStatus("allocated");
     setNotes("");
 
@@ -904,8 +909,12 @@ export default function AccommodationAllocationsPage() {
                   value={hotelId}
                   disabled={Boolean(selectedExistingRoomId)}
                   onChange={(event) => {
-                    setHotelId(event.target.value);
+                    const nextHotelId = event.target.value;
+                    const selectedHotel = hotels.find((hotel) => hotel.id === nextHotelId);
+                    setHotelId(nextHotelId);
                     setRoomTypeId("");
+                    setCheckIn(selectedHotel?.check_in_date || DEFAULT_CHECK_IN);
+                    setCheckOut(selectedHotel?.check_out_date || DEFAULT_CHECK_OUT);
                   }}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"
                 >
