@@ -14,8 +14,8 @@ export default function NewHotelPage() {
   const [location, setLocation] = useState("");
   const [contactPerson, setContactPerson] = useState("");
   const [contactPhone, setContactPhone] = useState("");
-  const [checkInDate, setCheckInDate] = useState("");
-  const [checkOutDate, setCheckOutDate] = useState("");
+  const [checkInDate, setCheckInDate] = useState("2027-01-24");
+  const [checkOutDate, setCheckOutDate] = useState("2027-01-26");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");

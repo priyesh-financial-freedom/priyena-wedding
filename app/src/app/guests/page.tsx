@@ -51,6 +51,12 @@ type SharedRoomGroup = {
   occupants: SharedRoomOccupant[];
 };
 
+type RoomAssignmentDetails = {
+  hotelName: string;
+  roomNumber: string;
+  roomType: string;
+};
+
 export default function GuestsPage() {
   const [families, setFamilies] = useState<Family[]>([]);
   const [individualGuests, setIndividualGuests] = useState<IndividualGuest[]>(
@@ -60,6 +66,7 @@ export default function GuestsPage() {
   const [allocatedFamilyIds, setAllocatedFamilyIds] = useState<Set<string>>(new Set());
   const [allocatedGuestIds, setAllocatedGuestIds] = useState<Set<string>>(new Set());
   const [sharedRoomGroups, setSharedRoomGroups] = useState<SharedRoomGroup[]>([]);
+  const [roomAssignments, setRoomAssignments] = useState<Record<string, RoomAssignmentDetails>>({});
   const [weddingId, setWeddingId] = useState<string | null>(null);
   const [refreshGuests, setRefreshGuests] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -77,6 +84,7 @@ export default function GuestsPage() {
     async function loadData() {
       setLoading(true);
       setSharedRoomGroups([]);
+      setRoomAssignments({});
 
       const [weddingResult, familiesResult, membersResult, individualsResult] =
         await Promise.all([
@@ -130,6 +138,11 @@ export default function GuestsPage() {
       setFamilyMembers(membersResult.data ?? []);
       setIndividualGuests(individualsResult.data ?? []);
 
+      // The directory itself should render as soon as guest records are available.
+      // Accommodation details are supplementary and must not hold the entire page in loading state.
+      setLoading(false);
+
+      try {
       // Read active room occupants from the same accommodation records used by the Accommodation module.
       const { data: activeAllocations, error: allocationsError } = await supabase
         .from("accommodation_allocations")
@@ -186,6 +199,7 @@ export default function GuestsPage() {
         const roomTypeNames = new Map((roomTypesResult.data ?? []).map((roomType) => [roomType.id, roomType.room_type]));
         const allocationById = new Map((activeAllocations ?? []).map((allocation) => [allocation.id, allocation]));
         const occupantsByRoom = new Map<string, SharedRoomOccupant[]>();
+        const assignmentDetails: Record<string, RoomAssignmentDetails> = {};
 
         (rooms ?? []).forEach((room) => {
           const allocation = allocationById.get(room.allocation_id);
@@ -237,6 +251,15 @@ export default function GuestsPage() {
             }
           }
 
+          const roomDetails = {
+            hotelName: hotelNames.get(allocation.hotel_id) ?? "Hotel",
+            roomNumber: room.room_number ?? "Number not set",
+            roomType: roomTypeNames.get(room.room_type_id) ?? "Room",
+          };
+          uniqueOccupants.forEach((occupant) => {
+            assignmentDetails[`${occupant.type}:${occupant.id}`] = roomDetails;
+          });
+
           const current = occupantsByRoom.get(roomKey) ?? [];
           const merged = new Map(current.map((occupant) => [`${occupant.type}:${occupant.id}`, occupant]));
           uniqueOccupants.forEach((occupant, key) => merged.set(key, occupant));
@@ -261,14 +284,21 @@ export default function GuestsPage() {
           });
         });
         setSharedRoomGroups(groups);
+        setRoomAssignments(assignmentDetails);
       }
 
       setAllocatedFamilyIds(familyIds);
       setAllocatedGuestIds(guestIds);
-      setLoading(false);
+      } catch (accommodationError) {
+        console.error("Error loading accommodation details for guest directory:", accommodationError);
+        // Keep the guest directory usable even if accommodation data cannot be loaded.
+      }
     }
 
-    loadData();
+    loadData().catch((loadError) => {
+      console.error("Error loading guest directory:", loadError);
+      setLoading(false);
+    });
   }, [refreshGuests]);
 
   async function updateRoomRequirement(type: "family" | "guest", id: string, roomRequired: boolean, openAllocation = false) {
@@ -443,8 +473,39 @@ export default function GuestsPage() {
     [visibleSharedRoomGroups],
   );
 
-  const visibleFamilies = filteredFamilies.filter((family) => !sharedFamilyIds.has(family.id));
-  const visibleIndividuals = filteredIndividuals.filter((guest) => !sharedGuestIds.has(guest.id));
+  const visibleFamilies = filteredFamilies
+    .filter((family) => !sharedFamilyIds.has(family.id))
+    .sort((a, b) => compareRoomAssignments(
+      roomAssignments[`family:${a.id}`]?.roomNumber,
+      roomAssignments[`family:${b.id}`]?.roomNumber,
+      a.family_name,
+      b.family_name,
+    ));
+  const visibleIndividuals = filteredIndividuals
+    .filter((guest) => !sharedGuestIds.has(guest.id))
+    .sort((a, b) => compareRoomAssignments(
+      roomAssignments[`guest:${a.id}`]?.roomNumber,
+      roomAssignments[`guest:${b.id}`]?.roomNumber,
+      a.full_name,
+      b.full_name,
+    ));
+  const sortedSharedRoomGroups = [...visibleSharedRoomGroups].sort((a, b) =>
+    compareRoomAssignments(a.roomNumber, b.roomNumber, a.hotelName, b.hotelName),
+  );
+
+  function compareRoomAssignments(
+    roomA: string | null | undefined,
+    roomB: string | null | undefined,
+    nameA: string,
+    nameB: string,
+  ) {
+    const numberA = roomA && /^\d+$/.test(roomA) ? Number(roomA) : null;
+    const numberB = roomB && /^\d+$/.test(roomB) ? Number(roomB) : null;
+    if (numberA !== null && numberB !== null && numberA !== numberB) return numberA - numberB;
+    if (numberA !== null && numberB === null) return -1;
+    if (numberA === null && numberB !== null) return 1;
+    return nameA.localeCompare(nameB);
+  }
 
   function sharedOccupantDetails(occupant: SharedRoomOccupant) {
     if (occupant.type === "family") {
@@ -580,20 +641,20 @@ export default function GuestsPage() {
           </div>
         ) : (
           <div className="space-y-8">
-            {visibleSharedRoomGroups.length > 0 && (
+            {sortedSharedRoomGroups.length > 0 && (
               <section>
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-slate-900">Shared Rooms</h2>
                   <span className="text-sm text-slate-500">
-                    {visibleSharedRoomGroups.length} rooms · {visibleSharedRoomGroups.reduce((total, group) => total + group.occupants.length, 0)} guest entries
+                    {sortedSharedRoomGroups.length} rooms · {sortedSharedRoomGroups.reduce((total, group) => total + group.occupants.length, 0)} guest entries
                   </span>
                 </div>
                 <div className="space-y-4">
-                  {visibleSharedRoomGroups.map((group) => (
+                  {sortedSharedRoomGroups.map((group) => (
                     <div key={group.key} className="rounded-xl border border-blue-100 bg-white p-5 shadow-sm">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                         <div>
-                          <h3 className="text-lg font-semibold text-slate-900">Room {group.roomNumber}</h3>
+                          <span className="inline-flex rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">Room {group.roomNumber}</span>
                           <p className="mt-1 text-sm text-slate-500">{group.hotelName} · {group.roomType}</p>
                         </div>
                         <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
@@ -667,6 +728,11 @@ export default function GuestsPage() {
                               <h3 className="text-lg font-semibold text-slate-900">
                                 {family.family_name}
                               </h3>
+                              {roomAssignments[`family:${family.id}`] && (
+                                <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
+                                  Room {roomAssignments[`family:${family.id}`].roomNumber}
+                                </span>
+                              )}
                             </div>
 
                             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-500">
@@ -764,6 +830,11 @@ export default function GuestsPage() {
                               <h3 className="text-lg font-semibold text-slate-900">
                                 {guest.full_name}
                               </h3>
+                              {roomAssignments[`guest:${guest.id}`] && (
+                                <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
+                                  Room {roomAssignments[`guest:${guest.id}`].roomNumber}
+                                </span>
+                              )}
 
                               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
                                 Individual
