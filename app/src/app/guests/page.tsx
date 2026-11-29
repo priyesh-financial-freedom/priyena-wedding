@@ -199,6 +199,7 @@ export default function GuestsPage() {
         const roomTypeNames = new Map((roomTypesResult.data ?? []).map((roomType) => [roomType.id, roomType.room_type]));
         const allocationById = new Map((activeAllocations ?? []).map((allocation) => [allocation.id, allocation]));
         const occupantsByRoom = new Map<string, SharedRoomOccupant[]>();
+        const assignmentDetails: Record<string, RoomAssignmentDetails> = {};
 
         (rooms ?? []).forEach((room) => {
           const allocation = allocationById.get(room.allocation_id);
@@ -266,7 +267,6 @@ export default function GuestsPage() {
         });
 
         const groups: SharedRoomGroup[] = [];
-        const assignmentDetails: Record<string, RoomAssignmentDetails> = {};
         (rooms ?? []).forEach((room) => {
           const allocation = allocationById.get(room.allocation_id);
           if (!allocation) return;
