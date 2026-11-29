@@ -473,9 +473,24 @@ export default function GuestsPage() {
     [visibleSharedRoomGroups],
   );
 
+  function compareRsvpThenRoom(
+    rsvpA: string,
+    rsvpB: string,
+    roomA: string | null | undefined,
+    roomB: string | null | undefined,
+    nameA: string,
+    nameB: string,
+  ) {
+    const confirmedFirst =
+      Number(rsvpB === "confirmed") - Number(rsvpA === "confirmed");
+    return confirmedFirst || compareRoomAssignments(roomA, roomB, nameA, nameB);
+  }
+
   const visibleFamilies = filteredFamilies
     .filter((family) => !sharedFamilyIds.has(family.id))
-    .sort((a, b) => compareRoomAssignments(
+    .sort((a, b) => compareRsvpThenRoom(
+      a.rsvp_status,
+      b.rsvp_status,
       roomAssignments[`family:${a.id}`]?.roomNumber,
       roomAssignments[`family:${b.id}`]?.roomNumber,
       a.family_name,
@@ -483,15 +498,24 @@ export default function GuestsPage() {
     ));
   const visibleIndividuals = filteredIndividuals
     .filter((guest) => !sharedGuestIds.has(guest.id))
-    .sort((a, b) => compareRoomAssignments(
+    .sort((a, b) => compareRsvpThenRoom(
+      a.rsvp_status,
+      b.rsvp_status,
       roomAssignments[`guest:${a.id}`]?.roomNumber,
       roomAssignments[`guest:${b.id}`]?.roomNumber,
       a.full_name,
       b.full_name,
     ));
-  const sortedSharedRoomGroups = [...visibleSharedRoomGroups].sort((a, b) =>
-    compareRoomAssignments(a.roomNumber, b.roomNumber, a.hotelName, b.hotelName),
-  );
+  const sortedSharedRoomGroups = [...visibleSharedRoomGroups].sort((a, b) => {
+    const confirmedA = a.occupants.filter((occupant) =>
+      sharedOccupantDetails(occupant)?.rsvp === "confirmed",
+    ).length;
+    const confirmedB = b.occupants.filter((occupant) =>
+      sharedOccupantDetails(occupant)?.rsvp === "confirmed",
+    ).length;
+    return (confirmedB - confirmedA) ||
+      compareRoomAssignments(a.roomNumber, b.roomNumber, a.hotelName, b.hotelName);
+  });
 
   function compareRoomAssignments(
     roomA: string | null | undefined,
@@ -662,7 +686,11 @@ export default function GuestsPage() {
                         </span>
                       </div>
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        {group.occupants.map((occupant) => {
+                        {[...group.occupants].sort((a, b) => {
+                          const confirmedA = sharedOccupantDetails(a)?.rsvp === "confirmed";
+                          const confirmedB = sharedOccupantDetails(b)?.rsvp === "confirmed";
+                          return Number(confirmedB) - Number(confirmedA);
+                        }).map((occupant) => {
                           const details = sharedOccupantDetails(occupant);
                           if (!details) return null;
                           const content = (
