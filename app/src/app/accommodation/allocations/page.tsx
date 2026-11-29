@@ -302,6 +302,17 @@ export default function AccommodationAllocationsPage() {
 
   const capacity = selectedRoomType?.occupancy_capacity || 0;
   const remainingCapacity = Math.max(0, capacity - occupancyTotal);
+  const selectedExistingRoom = selectedExistingRoomId
+    ? allocations.find((row) => row.room.id === selectedExistingRoomId) ?? null
+    : null;
+  const existingRoomOccupancy = selectedExistingRoom
+    ? selectedExistingRoom.occupants.reduce(
+        (sum, occupant) => sum + Number(occupant.persons_allocated || 0),
+        0,
+      )
+    : 0;
+  const plannedRoomOccupancy = existingRoomOccupancy + occupancyTotal;
+  const extraBedsRequired = Math.max(0, plannedRoomOccupancy - capacity);
 
   const allocatedFamilyIds = useMemo(
     () =>
@@ -523,12 +534,8 @@ export default function AccommodationAllocationsPage() {
     const existingRoom = selectedExistingRoomId ? allocations.find((row) => row.room.id === selectedExistingRoomId) : null;
     const existingOccupancy = existingRoom ? existingRoom.occupants.reduce((sum, occupant) => sum + Number(occupant.persons_allocated || 0), 0) : 0;
 
-    if (selectedRoomType && existingOccupancy + occupancyTotal > capacity) {
-      setError(
-        `This room has capacity for ${capacity} persons, but existing occupants plus new occupants total ${existingOccupancy + occupancyTotal}.`,
-      );
-      return;
-    }
+    // Room capacity is a planning guide, not a hard allocation limit.
+    // Any over-capacity occupants are accepted and flagged as extra beds required.
 
     if (selectedExistingRoomId) {
       if (!existingRoom) {
@@ -1013,9 +1020,16 @@ export default function AccommodationAllocationsPage() {
                 </div>
 
                 <div className="text-sm font-semibold text-slate-900">
-                  Occupancy: {occupancyTotal} / {capacity || "—"}
+                  Occupancy: {plannedRoomOccupancy} / {capacity || "—"}
                 </div>
               </div>
+
+              {extraBedsRequired > 0 && (
+                <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <span className="font-semibold">Extra beds required: {extraBedsRequired}</span>
+                  <span className="ml-1">— room capacity will be exceeded by {extraBedsRequired} {extraBedsRequired === 1 ? "person" : "persons"}.</span>
+                </div>
+              )}
 
               <div className="space-y-3">
                 {occupants.map((occupant, index) => {
@@ -1264,6 +1278,8 @@ export default function AccommodationAllocationsPage() {
                   roomTypes.find((room) => room.id === row.room.room_type_id)
                     ?.occupancy_capacity || 0;
 
+                const extraBeds = Math.max(0, roomOccupancy - roomCapacity);
+
                 return (
                   <div
                     key={row.room.id}
@@ -1300,9 +1316,15 @@ export default function AccommodationAllocationsPage() {
                           Occupancy {roomOccupancy} / {roomCapacity}
                         </p>
 
-                        <p className="text-xs text-slate-500">
-                          {Math.max(0, roomCapacity - roomOccupancy)} remaining
-                        </p>
+                        {extraBeds > 0 ? (
+                          <p className="mt-1 inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                            Extra beds required: {extraBeds}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-slate-500">
+                            {Math.max(0, roomCapacity - roomOccupancy)} remaining
+                          </p>
+                        )}
                       </div>
                     </div>
 
