@@ -499,8 +499,8 @@ export default function GuestsPage() {
     nameA: string,
     nameB: string,
   ) {
-    const numberA = roomA && /^\\d+$/.test(roomA) ? Number(roomA) : null;
-    const numberB = roomB && /^\\d+$/.test(roomB) ? Number(roomB) : null;
+    const numberA = roomA && /^\d+$/.test(roomA) ? Number(roomA) : null;
+    const numberB = roomB && /^\d+$/.test(roomB) ? Number(roomB) : null;
     if (numberA !== null && numberB !== null && numberA !== numberB) return numberA - numberB;
     if (numberA !== null && numberB === null) return -1;
     if (numberA === null && numberB !== null) return 1;
