@@ -473,8 +473,39 @@ export default function GuestsPage() {
     [visibleSharedRoomGroups],
   );
 
-  const visibleFamilies = filteredFamilies.filter((family) => !sharedFamilyIds.has(family.id));
-  const visibleIndividuals = filteredIndividuals.filter((guest) => !sharedGuestIds.has(guest.id));
+  const visibleFamilies = filteredFamilies
+    .filter((family) => !sharedFamilyIds.has(family.id))
+    .sort((a, b) => compareRoomAssignments(
+      roomAssignments[`family:${a.id}`]?.roomNumber,
+      roomAssignments[`family:${b.id}`]?.roomNumber,
+      a.family_name,
+      b.family_name,
+    ));
+  const visibleIndividuals = filteredIndividuals
+    .filter((guest) => !sharedGuestIds.has(guest.id))
+    .sort((a, b) => compareRoomAssignments(
+      roomAssignments[`guest:${a.id}`]?.roomNumber,
+      roomAssignments[`guest:${b.id}`]?.roomNumber,
+      a.full_name,
+      b.full_name,
+    ));
+  const sortedSharedRoomGroups = [...visibleSharedRoomGroups].sort((a, b) =>
+    compareRoomAssignments(a.roomNumber, b.roomNumber, a.hotelName, b.hotelName),
+  );
+
+  function compareRoomAssignments(
+    roomA: string | null | undefined,
+    roomB: string | null | undefined,
+    nameA: string,
+    nameB: string,
+  ) {
+    const numberA = roomA && /^\\d+$/.test(roomA) ? Number(roomA) : null;
+    const numberB = roomB && /^\\d+$/.test(roomB) ? Number(roomB) : null;
+    if (numberA !== null && numberB !== null && numberA !== numberB) return numberA - numberB;
+    if (numberA !== null && numberB === null) return -1;
+    if (numberA === null && numberB !== null) return 1;
+    return nameA.localeCompare(nameB);
+  }
 
   function sharedOccupantDetails(occupant: SharedRoomOccupant) {
     if (occupant.type === "family") {
@@ -610,16 +641,16 @@ export default function GuestsPage() {
           </div>
         ) : (
           <div className="space-y-8">
-            {visibleSharedRoomGroups.length > 0 && (
+            {sortedSharedRoomGroups.length > 0 && (
               <section>
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-slate-900">Shared Rooms</h2>
                   <span className="text-sm text-slate-500">
-                    {visibleSharedRoomGroups.length} rooms · {visibleSharedRoomGroups.reduce((total, group) => total + group.occupants.length, 0)} guest entries
+                    {sortedSharedRoomGroups.length} rooms · {sortedSharedRoomGroups.reduce((total, group) => total + group.occupants.length, 0)} guest entries
                   </span>
                 </div>
                 <div className="space-y-4">
-                  {visibleSharedRoomGroups.map((group) => (
+                  {sortedSharedRoomGroups.map((group) => (
                     <div key={group.key} className="rounded-xl border border-blue-100 bg-white p-5 shadow-sm">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                         <div>
