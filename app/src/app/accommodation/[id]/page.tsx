@@ -124,8 +124,8 @@ export default function ManageHotelPage() {
         setLocation(loadedHotel.location ?? "");
         setContactPerson(loadedHotel.contact_person ?? "");
         setContactPhone(loadedHotel.contact_phone ?? "");
-        setCheckInDate(loadedHotel.check_in_date ?? "");
-        setCheckOutDate(loadedHotel.check_out_date ?? "");
+        setCheckInDate(loadedHotel.check_in_date ?? "2027-01-24");
+        setCheckOutDate(loadedHotel.check_out_date ?? "2027-01-26");
         setHotelNotes(loadedHotel.notes ?? "");
       }
 
