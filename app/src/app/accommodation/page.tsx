@@ -112,11 +112,17 @@ export default function AccommodationPage() {
 
     const allocatedRooms = allocationRooms.length;
 
+    const extraBedsRequired = allocationRooms.reduce((total, allocation) => {
+      const roomType = roomTypes.find((room) => room.id === allocation.room_type_id);
+      return total + Math.max(0, Number(allocation.persons_allocated || 0) - Number(roomType?.occupancy_capacity || 0));
+    }, 0);
+
     return {
       totalRooms,
       totalCapacity,
       allocatedRooms,
       availableRooms: Math.max(totalRooms - allocatedRooms, 0),
+      extraBedsRequired,
     };
   }, [roomTypes, allocationRooms]);
 
@@ -223,6 +229,14 @@ export default function AccommodationPage() {
           <p className="mt-1 text-2xl font-bold text-slate-900">
             {roomStats.totalCapacity} persons
           </p>
+        </div>
+
+        <div className="mb-8 rounded-xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
+          <p className="text-sm font-medium text-amber-800">Total Extra Beds Required</p>
+          <p className="mt-1 text-2xl font-bold text-amber-900">
+            {roomStats.extraBedsRequired}
+          </p>
+          <p className="mt-1 text-xs text-amber-700">Across all allocated rooms</p>
         </div>
 
         {loading ? (
