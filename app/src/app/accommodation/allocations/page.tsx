@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/lib/dateUtils";
+import { downloadExcelWorkbook } from "@/lib/excelExport";
 
 type Hotel = {
   id: string;
@@ -728,6 +729,48 @@ export default function AccommodationAllocationsPage() {
     );
   }
 
+  function exportRoomAllocations() {
+    const rows: Array<Array<string | number | null>> = [[
+      "Hotel", "Room Number", "Room Type", "Allocation Status", "Check-in",
+      "Check-out", "Occupant", "Occupant Type", "Persons", "Room Capacity",
+      "Total Room Occupancy", "Extra Beds Required", "Notes",
+    ]];
+
+    allocations.forEach((row) => {
+      const roomCapacity = Number(
+        roomTypes.find((room) => room.id === row.room.room_type_id)?.occupancy_capacity || 0,
+      );
+      const roomOccupancy = row.occupants.reduce(
+        (sum, occupant) => sum + Number(occupant.persons_allocated || 0), 0,
+      );
+      const extraBeds = Math.max(0, roomOccupancy - roomCapacity);
+      const occupantsForExport = row.occupants.length > 0 ? row.occupants : [null];
+
+      occupantsForExport.forEach((occupant) => {
+        rows.push([
+          hotelName(row.allocation.hotel_id),
+          row.room.room_number ?? "Number not set",
+          roomTypeName(row.room.room_type_id),
+          row.allocation.status.replace("_", " "),
+          row.allocation.check_in_date,
+          row.allocation.check_out_date,
+          occupant ? occupantName(occupant) : "No occupant recorded",
+          occupant ? (occupant.guest_family_id ? "Family" : "Individual") : "",
+          occupant ? Number(occupant.persons_allocated || 0) : 0,
+          roomCapacity,
+          roomOccupancy,
+          extraBeds,
+          row.allocation.notes ?? "",
+        ]);
+      });
+    });
+
+    downloadExcelWorkbook("Priyena_Wedding_Room_Allocations.xls", [{
+      name: "Room Allocations",
+      rows,
+    }]);
+  }
+
   if (loading) {
     return (
       <main className="min-h-screen bg-[#fffaf6] px-6 py-12">
@@ -1252,13 +1295,23 @@ export default function AccommodationAllocationsPage() {
         </details>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-5">
-            <h2 className="text-xl font-bold text-slate-900">
-              Current Room Allocations
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Physical rooms and everyone staying in each room.
-            </p>
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">
+                Current Room Allocations
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Physical rooms and everyone staying in each room.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={exportRoomAllocations}
+              disabled={allocations.length === 0}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Download Excel
+            </button>
           </div>
 
           {allocations.length === 0 ? (
