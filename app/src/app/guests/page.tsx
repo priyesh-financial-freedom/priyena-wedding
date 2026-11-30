@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import AddGuestModal from "./AddGuestModal";
 import EditIndividualGuestModal from "./EditIndividualGuestModal";
+import { downloadExcelWorkbook } from "@/lib/excelExport";
 
 type Family = {
   id: string;
@@ -562,6 +563,45 @@ export default function GuestsPage() {
     } : null;
   }
 
+  function exportGuestList() {
+    const ownerName = (id: string | null) =>
+      id ? ownerMap.get(id) ?? "Unassigned" : "Unassigned";
+    const rows: Array<Array<string | number | null>> = [[
+      "Guest / Family", "Entry Type", "Persons", "Owner", "Relationship Category",
+      "RSVP Status", "Room Required", "Room Allocated", "Hotel", "Room Number",
+      "Room Type", "Notes",
+    ]];
+
+    families.forEach((family) => {
+      const room = roomAssignments[`family:${family.id}`];
+      rows.push([
+        family.family_name, "Family", Number(family.guest_count || 0),
+        ownerName(family.guest_owner_id), family.relationship_category ?? "Others",
+        family.rsvp_status, family.room_required ? "Yes" : "No",
+        allocatedFamilyIds.has(family.id) ? "Yes" : "No",
+        room?.hotelName ?? "", room?.roomNumber ?? "", room?.roomType ?? "",
+        family.notes ?? "",
+      ]);
+    });
+
+    individualGuests.forEach((guest) => {
+      const room = roomAssignments[`guest:${guest.id}`];
+      rows.push([
+        guest.full_name, "Individual", 1, ownerName(guest.guest_owner_id),
+        guest.relationship_category ?? "Others", guest.rsvp_status,
+        guest.room_required ? "Yes" : "No",
+        allocatedGuestIds.has(guest.id) ? "Yes" : "No",
+        room?.hotelName ?? "", room?.roomNumber ?? "", room?.roomType ?? "",
+        guest.notes ?? "",
+      ]);
+    });
+
+    downloadExcelWorkbook("Priyena_Wedding_Guest_List.xls", [{
+      name: "Complete Guest List",
+      rows,
+    }]);
+  }
+
   const guestSummary = useMemo(() => {
     const countPeople = (status: string) =>
       families
@@ -590,14 +630,24 @@ export default function GuestsPage() {
             </p>
           </div>
 
-          <button
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={exportGuestList}
+              disabled={loading || (families.length === 0 && individualGuests.length === 0)}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
+            >
+              Download Excel
+            </button>
+            <button
             type="button"
-            onClick={() => setShowAddGuest(true)}
+            onClick={() => setShowAddGuest(true)
             className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
           >
             <span className="mr-2 text-lg leading-none">+</span>
             Add Guest
-          </button>
+            </button>
+          </div>
         </div>
 
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
