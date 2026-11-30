@@ -640,12 +640,12 @@ export default function GuestsPage() {
               Download Excel
             </button>
             <button
-            type="button"
-            onClick={() => setShowAddGuest(true)
-            className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
-          >
-            <span className="mr-2 text-lg leading-none">+</span>
-            Add Guest
+              type="button"
+              onClick={() => setShowAddGuest(true)}
+              className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
+            >
+              <span className="mr-2 text-lg leading-none">+</span>
+              Add Guest
             </button>
           </div>
         </div>
