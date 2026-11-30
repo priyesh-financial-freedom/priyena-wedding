@@ -29,6 +29,7 @@ type RoomType = {
 
 type AllocationRoom = {
   id: string;
+  allocation_id: string;
   room_type_id: string;
   persons_allocated: number;
 };
@@ -45,7 +46,7 @@ export default function AccommodationPage() {
     async function loadData() {
       setLoading(true);
 
-      const [weddingResult, hotelsResult, roomTypesResult, allocationResult] =
+      const [weddingResult, hotelsResult, roomTypesResult, allocationsResult, allocationResult] =
         await Promise.all([
           supabase
             .from("weddings")
@@ -65,8 +66,13 @@ export default function AccommodationPage() {
             .order("created_at", { ascending: true }),
 
           supabase
+            .from("accommodation_allocations")
+            .select("id")
+            .neq("status", "cancelled"),
+
+          supabase
             .from("accommodation_allocation_rooms")
-            .select("id, room_type_id, persons_allocated")
+            .select("id, allocation_id, room_type_id, persons_allocated")
             .order("created_at", { ascending: true }),
         ]);
 
@@ -82,17 +88,29 @@ export default function AccommodationPage() {
         console.error("Error loading room types:", roomTypesResult.error);
       }
 
+      if (allocationsResult.error) {
+        console.error("Error loading active accommodation allocations:", allocationsResult.error);
+      }
+
       if (allocationResult.error) {
         console.error(
-          "Error loading accommodation allocations:",
+          "Error loading accommodation allocation rooms:",
           allocationResult.error,
         );
       }
 
+      const activeAllocationIds = new Set(
+        (allocationsResult.data ?? []).map((allocation) => allocation.id),
+      );
+
       setWeddingId(weddingResult.data?.id ?? null);
       setHotels(hotelsResult.data ?? []);
       setRoomTypes(roomTypesResult.data ?? []);
-      setAllocationRooms(allocationResult.data ?? []);
+      setAllocationRooms(
+        (allocationResult.data ?? []).filter((room) =>
+          activeAllocationIds.has(room.allocation_id),
+        ),
+      );
       setLoading(false);
     }
 
