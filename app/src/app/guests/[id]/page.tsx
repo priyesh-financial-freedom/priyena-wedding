@@ -105,6 +105,18 @@ export default async function GuestFamilyPage({ params }: PageProps) {
           </div>
         </section>
 
+        <section className="mb-6 rounded-2xl bg-white p-6 shadow-sm md:p-8">
+          <h2 className="mb-5 text-lg font-semibold text-slate-900">Travel & Arrival Details</h2>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div><p className="text-sm text-slate-500">Mode of Arrival</p><p className="mt-1 font-medium text-slate-900">{family.arrival_mode || "Not specified"}</p></div>
+            <div><p className="text-sm text-slate-500">Arrival Date</p><p className="mt-1 font-medium text-slate-900">{family.arrival_date || "Not specified"}</p></div>
+            <div><p className="text-sm text-slate-500">Arrival Time</p><p className="mt-1 font-medium text-slate-900">{family.arrival_time ? String(family.arrival_time).slice(0, 5) : "Not specified"}</p></div>
+            <div><p className="text-sm text-slate-500">Departure Date</p><p className="mt-1 font-medium text-slate-900">{family.departure_date || "Not specified"}</p></div>
+            <div><p className="text-sm text-slate-500">Departure Time</p><p className="mt-1 font-medium text-slate-900">{family.departure_time ? String(family.departure_time).slice(0, 5) : "Not specified"}</p></div>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">These details apply to the entire family invitation.</p>
+        </section>
+
         {/* Notes */}
         {family.notes && (
           <section className="mb-6 rounded-2xl bg-white p-6 shadow-sm md:p-8">
@@ -126,6 +138,11 @@ export default async function GuestFamilyPage({ params }: PageProps) {
             rsvp_status: family.rsvp_status,
             relationship_category: family.relationship_category ?? "Others",
             notes: family.notes,
+            arrival_mode: family.arrival_mode,
+            arrival_date: family.arrival_date,
+            arrival_time: family.arrival_time,
+            departure_date: family.departure_date,
+            departure_time: family.departure_time,
           }}
           owners={ownersResult.data ?? []}
         />
