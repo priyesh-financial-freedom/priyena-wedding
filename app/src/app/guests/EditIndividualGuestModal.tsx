@@ -15,6 +15,11 @@ type Guest = {
   relationship_category: string;
   notes: string | null;
   guest_owner_id: string | null;
+  arrival_mode: string | null;
+  arrival_date: string | null;
+  arrival_time: string | null;
+  departure_date: string | null;
+  departure_time: string | null;
 };
 
 type Props = {
@@ -35,6 +40,11 @@ export default function EditIndividualGuestModal({
   const [rsvpStatus, setRsvpStatus] = useState(guest.rsvp_status ?? "pending");
   const [relationshipCategory, setRelationshipCategory] = useState(guest.relationship_category ?? "Others");
   const [notes, setNotes] = useState(guest.notes ?? "");
+  const [arrivalMode, setArrivalMode] = useState(guest.arrival_mode ?? "");
+  const [arrivalDate, setArrivalDate] = useState(guest.arrival_date ?? "");
+  const [arrivalTime, setArrivalTime] = useState(guest.arrival_time?.slice(0, 5) ?? "");
+  const [departureDate, setDepartureDate] = useState(guest.departure_date ?? "");
+  const [departureTime, setDepartureTime] = useState(guest.departure_time?.slice(0, 5) ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -56,6 +66,11 @@ export default function EditIndividualGuestModal({
         guest_owner_id: ownerId || null,
         rsvp_status: rsvpStatus,
         relationship_category: relationshipCategory,
+        arrival_mode: arrivalMode || null,
+        arrival_date: arrivalDate || null,
+        arrival_time: arrivalTime || null,
+        departure_date: departureDate || null,
+        departure_time: departureTime || null,
         notes: notes.trim() || null,
       })
       .eq("id", guest.id)
@@ -145,6 +160,17 @@ export default function EditIndividualGuestModal({
               <option value="confirmed">Confirmed</option>
               <option value="declined">Declined</option>
             </select>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 p-4">
+            <h3 className="mb-3 text-sm font-semibold text-slate-900">Travel & Arrival Details</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><label className="mb-2 block text-sm font-medium text-slate-700">Mode of Arrival</label><select value={arrivalMode} onChange={(e) => setArrivalMode(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"><option value="">Not specified</option><option value="Road">Road</option><option value="Train">Train</option><option value="Flight">Flight</option></select></div>
+              <div><label className="mb-2 block text-sm font-medium text-slate-700">Arrival Date</label><input type="date" value={arrivalDate} onChange={(e) => setArrivalDate(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
+              <div><label className="mb-2 block text-sm font-medium text-slate-700">Arrival Time</label><input type="time" value={arrivalTime} onChange={(e) => setArrivalTime(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
+              <div><label className="mb-2 block text-sm font-medium text-slate-700">Departure Date</label><input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
+              <div><label className="mb-2 block text-sm font-medium text-slate-700">Departure Time</label><input type="time" value={departureTime} onChange={(e) => setDepartureTime(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
+            </div>
           </div>
 
           <div>
