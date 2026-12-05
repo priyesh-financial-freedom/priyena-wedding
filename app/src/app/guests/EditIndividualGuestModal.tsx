@@ -20,6 +20,12 @@ type Guest = {
   arrival_time: string | null;
   departure_date: string | null;
   departure_time: string | null;
+  arrival_point: string | null;
+  arrival_transport_number: string | null;
+  pickup_required: boolean;
+  departure_point: string | null;
+  departure_transport_number: string | null;
+  drop_required: boolean;
 };
 
 type Props = {
@@ -45,6 +51,12 @@ export default function EditIndividualGuestModal({
   const [arrivalTime, setArrivalTime] = useState(guest.arrival_time?.slice(0, 5) ?? "");
   const [departureDate, setDepartureDate] = useState(guest.departure_date ?? "");
   const [departureTime, setDepartureTime] = useState(guest.departure_time?.slice(0, 5) ?? "");
+  const [arrivalPoint, setArrivalPoint] = useState(guest.arrival_point ?? "");
+  const [arrivalTransportNumber, setArrivalTransportNumber] = useState(guest.arrival_transport_number ?? "");
+  const [pickupRequired, setPickupRequired] = useState(guest.pickup_required ?? false);
+  const [departurePoint, setDeparturePoint] = useState(guest.departure_point ?? "");
+  const [departureTransportNumber, setDepartureTransportNumber] = useState(guest.departure_transport_number ?? "");
+  const [dropRequired, setDropRequired] = useState(guest.drop_required ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -71,6 +83,12 @@ export default function EditIndividualGuestModal({
         arrival_time: arrivalTime || null,
         departure_date: departureDate || null,
         departure_time: departureTime || null,
+        arrival_point: arrivalPoint.trim() || null,
+        arrival_transport_number: arrivalTransportNumber.trim() || null,
+        pickup_required: pickupRequired,
+        departure_point: departurePoint.trim() || null,
+        departure_transport_number: departureTransportNumber.trim() || null,
+        drop_required: dropRequired,
         notes: notes.trim() || null,
       })
       .eq("id", guest.id)
@@ -170,6 +188,13 @@ export default function EditIndividualGuestModal({
               <div><label className="mb-2 block text-sm font-medium text-slate-700">Arrival Time</label><input type="time" value={arrivalTime} onChange={(e) => setArrivalTime(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
               <div><label className="mb-2 block text-sm font-medium text-slate-700">Departure Date</label><input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
               <div><label className="mb-2 block text-sm font-medium text-slate-700">Departure Time</label><input type="time" value={departureTime} onChange={(e) => setDepartureTime(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
+            <div><label className="mb-2 block text-sm font-medium text-slate-700">Arrival Airport / Railway Station / Location</label><input type="text" value={arrivalPoint} onChange={(e) => setArrivalPoint(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
+            <div><label className="mb-2 block text-sm font-medium text-slate-700">Flight / Train Number</label><input type="text" value={arrivalTransportNumber} onChange={(e) => setArrivalTransportNumber(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
+            <div><label className="mb-2 block text-sm font-medium text-slate-700">Pickup Required?</label><select value={pickupRequired ? "yes" : "no"} onChange={(e) => setPickupRequired(e.target.value === "yes")} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"><option value="no">No</option><option value="yes">Yes</option></select></div>
+            <div><label className="mb-2 block text-sm font-medium text-slate-700">Departure Airport / Railway Station / Location</label><input type="text" value={departurePoint} onChange={(e) => setDeparturePoint(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
+            <div><label className="mb-2 block text-sm font-medium text-slate-700">Departure Flight / Train Number</label><input type="text" value={departureTransportNumber} onChange={(e) => setDepartureTransportNumber(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"/></div>
+            <div><label className="mb-2 block text-sm font-medium text-slate-700">Drop Required?</label><select value={dropRequired ? "yes" : "no"} onChange={(e) => setDropRequired(e.target.value === "yes")} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"><option value="no">No</option><option value="yes">Yes</option></select></div>
+
             </div>
           </div>
 
