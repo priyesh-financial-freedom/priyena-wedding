@@ -17,6 +17,11 @@ type Family = {
   rsvp_status: string;
   relationship_category: string;
   notes: string | null;
+  arrival_mode: string | null;
+  arrival_date: string | null;
+  arrival_time: string | null;
+  departure_date: string | null;
+  departure_time: string | null;
 };
 
 type Props = {
@@ -37,6 +42,11 @@ export default function GuestFamilyActions({ family, owners }: Props) {
   const [rsvpStatus, setRsvpStatus] = useState(family.rsvp_status);
   const [relationshipCategory, setRelationshipCategory] = useState(family.relationship_category ?? "Others");
   const [notes, setNotes] = useState(family.notes ?? "");
+  const [arrivalMode, setArrivalMode] = useState(family.arrival_mode ?? "");
+  const [arrivalDate, setArrivalDate] = useState(family.arrival_date ?? "");
+  const [arrivalTime, setArrivalTime] = useState(family.arrival_time?.slice(0, 5) ?? "");
+  const [departureDate, setDepartureDate] = useState(family.departure_date ?? "");
+  const [departureTime, setDepartureTime] = useState(family.departure_time?.slice(0, 5) ?? "");
 
   function inputClass() {
     return "w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100";
@@ -77,6 +87,11 @@ export default function GuestFamilyActions({ family, owners }: Props) {
         guest_owner_id: ownerId,
         rsvp_status: rsvpStatus,
         relationship_category: relationshipCategory,
+        arrival_mode: arrivalMode || null,
+        arrival_date: arrivalDate || null,
+        arrival_time: arrivalTime || null,
+        departure_date: departureDate || null,
+        departure_time: departureTime || null,
         notes: notes.trim() || null,
       })
       .eq("id", family.id);
@@ -211,6 +226,18 @@ export default function GuestFamilyActions({ family, owners }: Props) {
               <option value="confirmed">Confirmed</option>
               <option value="declined">Declined</option>
             </select>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 p-4">
+            <h3 className="mb-3 text-sm font-semibold text-slate-900">Travel & Arrival Details</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><label className={labelClass()}>Mode of Arrival</label><select value={arrivalMode} onChange={(e) => setArrivalMode(e.target.value)} className={inputClass()}><option value="">Not specified</option><option value="Road">Road</option><option value="Train">Train</option><option value="Flight">Flight</option></select></div>
+              <div><label className={labelClass()}>Arrival Date</label><input type="date" value={arrivalDate} onChange={(e) => setArrivalDate(e.target.value)} className={inputClass()}/></div>
+              <div><label className={labelClass()}>Arrival Time</label><input type="time" value={arrivalTime} onChange={(e) => setArrivalTime(e.target.value)} className={inputClass()}/></div>
+              <div><label className={labelClass()}>Departure Date</label><input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} className={inputClass()}/></div>
+              <div><label className={labelClass()}>Departure Time</label><input type="time" value={departureTime} onChange={(e) => setDepartureTime(e.target.value)} className={inputClass()}/></div>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">These details apply to everyone in this family invitation.</p>
           </div>
 
           <div>
