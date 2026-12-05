@@ -47,6 +47,12 @@ type IndividualGuest = {
   arrival_time: string | null;
   departure_date: string | null;
   departure_time: string | null;
+  arrival_point: string | null;
+  arrival_transport_number: string | null;
+  pickup_required: boolean;
+  departure_point: string | null;
+  departure_transport_number: string | null;
+  drop_required: boolean;
 };
 
 type FamilyMember = {
