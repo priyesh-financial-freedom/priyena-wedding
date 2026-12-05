@@ -22,6 +22,12 @@ type Family = {
   arrival_time: string | null;
   departure_date: string | null;
   departure_time: string | null;
+  arrival_point: string | null;
+  arrival_transport_number: string | null;
+  pickup_required: boolean;
+  departure_point: string | null;
+  departure_transport_number: string | null;
+  drop_required: boolean;
 };
 
 type Props = {
@@ -47,6 +53,12 @@ export default function GuestFamilyActions({ family, owners }: Props) {
   const [arrivalTime, setArrivalTime] = useState(family.arrival_time?.slice(0, 5) ?? "");
   const [departureDate, setDepartureDate] = useState(family.departure_date ?? "");
   const [departureTime, setDepartureTime] = useState(family.departure_time?.slice(0, 5) ?? "");
+  const [arrivalPoint, setArrivalPoint] = useState(family.arrival_point ?? "");
+  const [arrivalTransportNumber, setArrivalTransportNumber] = useState(family.arrival_transport_number ?? "");
+  const [pickupRequired, setPickupRequired] = useState(family.pickup_required ?? false);
+  const [departurePoint, setDeparturePoint] = useState(family.departure_point ?? "");
+  const [departureTransportNumber, setDepartureTransportNumber] = useState(family.departure_transport_number ?? "");
+  const [dropRequired, setDropRequired] = useState(family.drop_required ?? false);
 
   function inputClass() {
     return "w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100";
@@ -92,6 +104,12 @@ export default function GuestFamilyActions({ family, owners }: Props) {
         arrival_time: arrivalTime || null,
         departure_date: departureDate || null,
         departure_time: departureTime || null,
+        arrival_point: arrivalPoint.trim() || null,
+        arrival_transport_number: arrivalTransportNumber.trim() || null,
+        pickup_required: pickupRequired,
+        departure_point: departurePoint.trim() || null,
+        departure_transport_number: departureTransportNumber.trim() || null,
+        drop_required: dropRequired,
         notes: notes.trim() || null,
       })
       .eq("id", family.id);
@@ -236,6 +254,13 @@ export default function GuestFamilyActions({ family, owners }: Props) {
               <div><label className={labelClass()}>Arrival Time</label><input type="time" value={arrivalTime} onChange={(e) => setArrivalTime(e.target.value)} className={inputClass()}/></div>
               <div><label className={labelClass()}>Departure Date</label><input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} className={inputClass()}/></div>
               <div><label className={labelClass()}>Departure Time</label><input type="time" value={departureTime} onChange={(e) => setDepartureTime(e.target.value)} className={inputClass()}/></div>
+              <div><label className={labelClass()}>Arrival Airport / Railway Station / Location</label><input type="text" value={arrivalPoint} onChange={(e) => setArrivalPoint(e.target.value)} className={inputClass()}/></div>
+              <div><label className={labelClass()}>Flight / Train Number</label><input type="text" value={arrivalTransportNumber} onChange={(e) => setArrivalTransportNumber(e.target.value)} className={inputClass()}/></div>
+              <div><label className={labelClass()}>Pickup Required?</label><select value={pickupRequired ? "yes" : "no"} onChange={(e) => setPickupRequired(e.target.value === "yes")} className={inputClass()}><option value="no">No</option><option value="yes">Yes</option></select></div>
+              <div><label className={labelClass()}>Departure Airport / Railway Station / Location</label><input type="text" value={departurePoint} onChange={(e) => setDeparturePoint(e.target.value)} className={inputClass()}/></div>
+              <div><label className={labelClass()}>Departure Flight / Train Number</label><input type="text" value={departureTransportNumber} onChange={(e) => setDepartureTransportNumber(e.target.value)} className={inputClass()}/></div>
+              <div><label className={labelClass()}>Drop Required?</label><select value={dropRequired ? "yes" : "no"} onChange={(e) => setDropRequired(e.target.value === "yes")} className={inputClass()}><option value="no">No</option><option value="yes">Yes</option></select></div>
+
             </div>
             <p className="mt-2 text-xs text-slate-500">These details apply to everyone in this family invitation.</p>
           </div>
