@@ -113,6 +113,12 @@ export default async function GuestFamilyPage({ params }: PageProps) {
             <div><p className="text-sm text-slate-500">Arrival Time</p><p className="mt-1 font-medium text-slate-900">{family.arrival_time ? String(family.arrival_time).slice(0, 5) : "Not specified"}</p></div>
             <div><p className="text-sm text-slate-500">Departure Date</p><p className="mt-1 font-medium text-slate-900">{family.departure_date || "Not specified"}</p></div>
             <div><p className="text-sm text-slate-500">Departure Time</p><p className="mt-1 font-medium text-slate-900">{family.departure_time ? String(family.departure_time).slice(0, 5) : "Not specified"}</p></div>
+            <div><p className="text-sm text-slate-500">Arrival Airport / Station / Location</p><p className="mt-1 font-medium text-slate-900">{family.arrival_point || "Not specified"}</p></div>
+            <div><p className="text-sm text-slate-500">Flight / Train Number</p><p className="mt-1 font-medium text-slate-900">{family.arrival_transport_number || "Not specified"}</p></div>
+            <div><p className="text-sm text-slate-500">Pickup Required</p><p className="mt-1 font-medium text-slate-900">{family.pickup_required ? "Yes" : "No"}</p></div>
+            <div><p className="text-sm text-slate-500">Departure Airport / Station / Location</p><p className="mt-1 font-medium text-slate-900">{family.departure_point || "Not specified"}</p></div>
+            <div><p className="text-sm text-slate-500">Departure Flight / Train Number</p><p className="mt-1 font-medium text-slate-900">{family.departure_transport_number || "Not specified"}</p></div>
+            <div><p className="text-sm text-slate-500">Drop Required</p><p className="mt-1 font-medium text-slate-900">{family.drop_required ? "Yes" : "No"}</p></div>
           </div>
           <p className="mt-3 text-xs text-slate-500">These details apply to the entire family invitation.</p>
         </section>
@@ -143,6 +149,12 @@ export default async function GuestFamilyPage({ params }: PageProps) {
             arrival_time: family.arrival_time,
             departure_date: family.departure_date,
             departure_time: family.departure_time,
+            arrival_point: family.arrival_point,
+            arrival_transport_number: family.arrival_transport_number,
+            pickup_required: family.pickup_required,
+            departure_point: family.departure_point,
+            departure_transport_number: family.departure_transport_number,
+            drop_required: family.drop_required,
           }}
           owners={ownersResult.data ?? []}
         />
