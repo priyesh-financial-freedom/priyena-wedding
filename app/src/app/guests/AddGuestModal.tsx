@@ -41,6 +41,12 @@ export default function AddGuestModal({
   const [arrivalTime, setArrivalTime] = useState("");
   const [departureDate, setDepartureDate] = useState("");
   const [departureTime, setDepartureTime] = useState("");
+  const [arrivalPoint, setArrivalPoint] = useState("");
+  const [arrivalTransportNumber, setArrivalTransportNumber] = useState("");
+  const [pickupRequired, setPickupRequired] = useState(false);
+  const [departurePoint, setDeparturePoint] = useState("");
+  const [departureTransportNumber, setDepartureTransportNumber] = useState("");
+  const [dropRequired, setDropRequired] = useState(false);
 
   const [individualName, setIndividualName] = useState("");
 
@@ -58,6 +64,12 @@ export default function AddGuestModal({
     setArrivalTime("");
     setDepartureDate("");
     setDepartureTime("");
+    setArrivalPoint("");
+    setArrivalTransportNumber("");
+    setPickupRequired(false);
+    setDeparturePoint("");
+    setDepartureTransportNumber("");
+    setDropRequired(false);
     setIndividualName("");
     onClose();
   }
@@ -104,6 +116,12 @@ export default function AddGuestModal({
         arrival_time: arrivalTime || null,
         departure_date: departureDate || null,
         departure_time: departureTime || null,
+        arrival_point: arrivalPoint.trim() || null,
+        arrival_transport_number: arrivalTransportNumber.trim() || null,
+        pickup_required: pickupRequired,
+        departure_point: departurePoint.trim() || null,
+        departure_transport_number: departureTransportNumber.trim() || null,
+        drop_required: dropRequired,
         notes: notes.trim() || null,
         guest_count: count,
       });
@@ -372,8 +390,14 @@ export default function AddGuestModal({
                 <div><FieldLabel>Arrival Time</FieldLabel><input type="time" value={arrivalTime} onChange={(e) => setArrivalTime(e.target.value)} className={inputClass()}/></div>
                 <div><FieldLabel>Departure Date</FieldLabel><input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} className={inputClass()}/></div>
                 <div><FieldLabel>Departure Time</FieldLabel><input type="time" value={departureTime} onChange={(e) => setDepartureTime(e.target.value)} className={inputClass()}/></div>
+                <div><FieldLabel>Arrival Airport / Railway Station / Location</FieldLabel><input type="text" value={arrivalPoint} onChange={(e) => setArrivalPoint(e.target.value)} className={inputClass()} placeholder="e.g. Mumbai Airport T2 / New Delhi Railway Station"/></div>
+                <div><FieldLabel>Flight / Train Number</FieldLabel><input type="text" value={arrivalTransportNumber} onChange={(e) => setArrivalTransportNumber(e.target.value)} className={inputClass()} placeholder="e.g. AI 864 / 12952"/></div>
+                <div><FieldLabel>Pickup Required?</FieldLabel><select value={pickupRequired ? "yes" : "no"} onChange={(e) => setPickupRequired(e.target.value === "yes")} className={inputClass()}><option value="no">No</option><option value="yes">Yes</option></select></div>
+                <div><FieldLabel>Departure Airport / Railway Station / Location</FieldLabel><input type="text" value={departurePoint} onChange={(e) => setDeparturePoint(e.target.value)} className={inputClass()} placeholder="Departure point"/></div>
+                <div><FieldLabel>Departure Flight / Train Number</FieldLabel><input type="text" value={departureTransportNumber} onChange={(e) => setDepartureTransportNumber(e.target.value)} className={inputClass()} placeholder="Flight / train number"/></div>
+                <div><FieldLabel>Drop Required?</FieldLabel><select value={dropRequired ? "yes" : "no"} onChange={(e) => setDropRequired(e.target.value === "yes")} className={inputClass()}><option value="no">No</option><option value="yes">Yes</option></select></div>
               </div>
-              <p className="mt-2 text-xs text-slate-500">For a family invitation, these travel details apply to the entire family group.</p>
+              <p className="mt-2 text-xs text-slate-500">For a family invitation, these travel and transport details apply to the entire family group.</p>
             </div>
 
             <div>
