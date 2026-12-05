@@ -23,6 +23,12 @@ type Family = {
   arrival_time: string | null;
   departure_date: string | null;
   departure_time: string | null;
+  arrival_point: string | null;
+  arrival_transport_number: string | null;
+  pickup_required: boolean;
+  departure_point: string | null;
+  departure_transport_number: string | null;
+  drop_required: boolean;
 };
 
 type IndividualGuest = {
@@ -578,8 +584,8 @@ export default function GuestsPage() {
       id ? ownerMap.get(id) ?? "Unassigned" : "Unassigned";
     const rows: Array<Array<string | number | null>> = [[
       "Guest / Family", "Entry Type", "Persons", "Owner", "Relationship Category",
-      "RSVP Status", "Arrival Mode", "Arrival Date", "Arrival Time", "Departure Date", "Departure Time",
-      "Room Required", "Room Allocated", "Hotel", "Room Number", "Room Type", "Notes",
+      "RSVP Status", "Arrival Mode", "Arrival Date", "Arrival Time", "Arrival Point", "Arrival Flight/Train No.", "Pickup Required",
+      "Departure Date", "Departure Time", "Departure Point", "Departure Flight/Train No.", "Drop Required", "Room Required", "Room Allocated", "Hotel", "Room Number", "Room Type", "Notes",
     ]];
 
     families.forEach((family) => {
@@ -588,7 +594,8 @@ export default function GuestsPage() {
         family.family_name, "Family", Number(family.guest_count || 0),
         ownerName(family.guest_owner_id), family.relationship_category ?? "Others",
         family.rsvp_status, family.arrival_mode ?? "", family.arrival_date ?? "", family.arrival_time ?? "",
-        family.departure_date ?? "", family.departure_time ?? "",
+        family.arrival_point ?? "", family.arrival_transport_number ?? "", family.pickup_required ? "Yes" : "No",
+        family.departure_date ?? "", family.departure_time ?? "", family.departure_point ?? "", family.departure_transport_number ?? "", family.drop_required ? "Yes" : "No",
         family.room_required ? "Yes" : "No", allocatedFamilyIds.has(family.id) ? "Yes" : "No",
         room?.hotelName ?? "", room?.roomNumber ?? "", room?.roomType ?? "",
         family.notes ?? "",
@@ -601,7 +608,8 @@ export default function GuestsPage() {
         guest.full_name, "Individual", 1, ownerName(guest.guest_owner_id),
         guest.relationship_category ?? "Others", guest.rsvp_status,
         guest.arrival_mode ?? "", guest.arrival_date ?? "", guest.arrival_time ?? "",
-        guest.departure_date ?? "", guest.departure_time ?? "",
+        guest.arrival_point ?? "", guest.arrival_transport_number ?? "", guest.pickup_required ? "Yes" : "No",
+        guest.departure_date ?? "", guest.departure_time ?? "", guest.departure_point ?? "", guest.departure_transport_number ?? "", guest.drop_required ? "Yes" : "No",
         guest.room_required ? "Yes" : "No",
         allocatedGuestIds.has(guest.id) ? "Yes" : "No",
         room?.hotelName ?? "", room?.roomNumber ?? "", room?.roomType ?? "",
@@ -857,7 +865,7 @@ export default function GuestsPage() {
                                 </strong>
                               </span>
                               <span>Category: <strong className="font-medium text-slate-700">{family.relationship_category ?? "Others"}</strong></span>
-                              {(family.arrival_date || family.arrival_time || family.departure_date || family.departure_time) && <span>Travel: <strong className="font-medium text-slate-700">{family.arrival_mode || "Mode not set"} · Arrive {family.arrival_date || "—"} {family.arrival_time?.slice(0, 5) || ""} · Depart {family.departure_date || "—"} {family.departure_time?.slice(0, 5) || ""}</strong></span>}
+                              {(family.arrival_date || family.arrival_time || family.departure_date || family.departure_time || family.arrival_point || family.departure_point) && <span>Travel: <strong className="font-medium text-slate-700">{family.arrival_mode || "Mode not set"} · Arrive {family.arrival_date || "—"} {family.arrival_time?.slice(0, 5) || ""} · {family.arrival_point || "Location not set"} · Pickup: {family.pickup_required ? "Yes" : "No"} · Depart {family.departure_date || "—"} {family.departure_time?.slice(0, 5) || ""} · {family.departure_point || "Location not set"} · Drop: {family.drop_required ? "Yes" : "No"}</strong></span>}
                             </div>
                           </div>
 
@@ -956,7 +964,7 @@ export default function GuestsPage() {
                               </span>
 
                               <span>Category: <strong className="font-medium text-slate-700">{guest.relationship_category ?? "Others"}</strong></span>
-                              {(guest.arrival_date || guest.arrival_time || guest.departure_date || guest.departure_time) && <span>Travel: <strong className="font-medium text-slate-700">{guest.arrival_mode || "Mode not set"} · Arrive {guest.arrival_date || "—"} {guest.arrival_time?.slice(0, 5) || ""} · Depart {guest.departure_date || "—"} {guest.departure_time?.slice(0, 5) || ""}</strong></span>}
+                              {(guest.arrival_date || guest.arrival_time || guest.departure_date || guest.departure_time || guest.arrival_point || guest.departure_point) && <span>Travel: <strong className="font-medium text-slate-700">{guest.arrival_mode || "Mode not set"} · Arrive {guest.arrival_date || "—"} {guest.arrival_time?.slice(0, 5) || ""} · {guest.arrival_point || "Location not set"} · Pickup: {guest.pickup_required ? "Yes" : "No"} · Depart {guest.departure_date || "—"} {guest.departure_time?.slice(0, 5) || ""} · {guest.departure_point || "Location not set"} · Drop: {guest.drop_required ? "Yes" : "No"}</strong></span>}
 
                               <span>1 person</span>
                             </div>
