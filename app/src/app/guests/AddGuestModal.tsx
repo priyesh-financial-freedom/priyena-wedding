@@ -34,6 +34,9 @@ export default function AddGuestModal({
   const [guestCount, setGuestCount] = useState("1");
   const [ownerId, setOwnerId] = useState(owners[0]?.id ?? "");
   const [rsvpStatus, setRsvpStatus] = useState("pending");
+  const [confirmedCount, setConfirmedCount] = useState("0");
+  const [pendingCount, setPendingCount] = useState("1");
+  const [declinedCount, setDeclinedCount] = useState("0");
   const [relationshipCategory, setRelationshipCategory] = useState("Others");
   const [notes, setNotes] = useState("");
   const [arrivalMode, setArrivalMode] = useState("");
@@ -57,6 +60,9 @@ export default function AddGuestModal({
     setGuestCount("1");
     setOwnerId(owners[0]?.id ?? "");
     setRsvpStatus("pending");
+    setConfirmedCount("0");
+    setPendingCount("1");
+    setDeclinedCount("0");
     setRelationshipCategory("Others");
     setNotes("");
     setArrivalMode("");
@@ -94,9 +100,20 @@ export default function AddGuestModal({
     }
 
     const count = Number(guestCount);
+    const confirmed = Number(confirmedCount);
+    const pending = Number(pendingCount);
+    const declined = Number(declinedCount);
 
     if (!Number.isInteger(count) || count < 1) {
       setError("Number of persons must be at least 1.");
+      return;
+    }
+    if ([confirmed, pending, declined].some((value) => !Number.isInteger(value) || value < 0)) {
+      setError("RSVP counts must be whole numbers and cannot be negative.");
+      return;
+    }
+    if (confirmed + pending + declined !== count) {
+      setError("Confirmed, pending and declined counts must add up to the total number of persons.");
       return;
     }
 
@@ -110,6 +127,9 @@ export default function AddGuestModal({
         family_name: familyName.trim(),
         invited: true,
         rsvp_status: rsvpStatus,
+        confirmed_count: confirmed,
+        pending_count: pending,
+        declined_count: declined,
         relationship_category: relationshipCategory,
         arrival_mode: arrivalMode || null,
         arrival_date: arrivalDate || null,
@@ -307,7 +327,11 @@ export default function AddGuestModal({
                       type="number"
                       min="1"
                       value={guestCount}
-                      onChange={(e) => setGuestCount(e.target.value)}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setGuestCount(value);
+                        setPendingCount(String(Math.max(0, Number(value || 0) - Number(confirmedCount || 0) - Number(declinedCount || 0))));
+                      }}
                       className={inputClass()}
                       required
                     />
@@ -329,6 +353,17 @@ export default function AddGuestModal({
                       ))}
                     </select>
                   </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <h3 className="mb-3 text-sm font-semibold text-slate-900">Family RSVP Headcount</h3>
+                  <p className="mb-3 text-xs text-slate-500">Enter numbers only. No need to add individual family-member names.</p>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div><FieldLabel>Confirmed</FieldLabel><input type="number" min="0" step="1" value={confirmedCount} onChange={(e) => setConfirmedCount(e.target.value)} className={inputClass()} /></div>
+                    <div><FieldLabel>Pending</FieldLabel><input type="number" min="0" step="1" value={pendingCount} onChange={(e) => setPendingCount(e.target.value)} className={inputClass()} /></div>
+                    <div><FieldLabel>Declined</FieldLabel><input type="number" min="0" step="1" value={declinedCount} onChange={(e) => setDeclinedCount(e.target.value)} className={inputClass()} /></div>
+                  </div>
+                  <p className="mt-3 text-xs text-slate-500">Total: {Number(confirmedCount || 0) + Number(pendingCount || 0) + Number(declinedCount || 0)} / {Number(guestCount || 0)} persons</p>
                 </div>
               </>
             ) : (
@@ -369,18 +404,20 @@ export default function AddGuestModal({
                 <option value="Family">Family</option><option value="Friends">Friends</option><option value="Relatives">Relatives</option><option value="Business Acquaintances">Business Acquaintances</option><option value="Others">Others</option>
               </select>
             </div>
-            <div>
-              <FieldLabel>RSVP</FieldLabel>
-              <select
-                value={rsvpStatus}
-                onChange={(e) => setRsvpStatus(e.target.value)}
-                className={inputClass()}
-              >
-                <option value="pending">Pending</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="declined">Declined</option>
-              </select>
-            </div>
+            {mode === "individual" && (
+              <div>
+                <FieldLabel>RSVP</FieldLabel>
+                <select
+                  value={rsvpStatus}
+                  onChange={(e) => setRsvpStatus(e.target.value)}
+                  className={inputClass()}
+                >
+                  <option value="pending">Pending</option>
+                  <option value="confirmed">Confirmed</option>
+                  <option value="declined">Declined</option>
+                </select>
+              </div>
+            )}
 
             <div className="rounded-xl border border-slate-200 p-4">
               <h3 className="mb-3 text-sm font-semibold text-slate-900">Travel & Arrival Details</h3>
