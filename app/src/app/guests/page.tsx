@@ -15,6 +15,9 @@ type Family = {
   relationship_category: string;
   notes: string | null;
   guest_count: number;
+  confirmed_count: number;
+  pending_count: number;
+  declined_count: number;
   guest_owner_id: string;
   wedding_id: string;
   room_required: boolean;
@@ -396,9 +399,9 @@ export default function GuestsPage() {
 
         let matchesFilter = true;
 
-        if (filter === "pending") {
-          matchesFilter = family.rsvp_status === "pending";
-        }
+        if (filter === "pending") matchesFilter = family.pending_count > 0;
+        if (filter === "confirmed") matchesFilter = family.confirmed_count > 0;
+        if (filter === "declined") matchesFilter = family.declined_count > 0;
 
         if (["Family", "Friends", "Relatives", "Business Acquaintances", "Others"].includes(filter)) {
           matchesFilter = (family.relationship_category ?? "Others") === filter;
@@ -424,8 +427,8 @@ export default function GuestsPage() {
       })
       .sort(
         (a, b) =>
-          Number(b.rsvp_status === "confirmed") -
-          Number(a.rsvp_status === "confirmed"),
+          Number(b.confirmed_count > 0) - Number(a.confirmed_count > 0) ||
+          b.confirmed_count - a.confirmed_count,
       );
   }, [families, ownerMap, search, filter]);
 
@@ -599,7 +602,8 @@ export default function GuestsPage() {
       rows.push([
         family.family_name, "Family", Number(family.guest_count || 0),
         ownerName(family.guest_owner_id), family.relationship_category ?? "Others",
-        family.rsvp_status, family.arrival_mode ?? "", family.arrival_date ?? "", family.arrival_time ?? "",
+        family.rsvp_status, family.confirmed_count, family.pending_count, family.declined_count,
+        family.arrival_mode ?? "", family.arrival_date ?? "", family.arrival_time ?? "",
         family.arrival_point ?? "", family.arrival_transport_number ?? "", family.pickup_required ? "Yes" : "No",
         family.departure_date ?? "", family.departure_time ?? "", family.departure_point ?? "", family.departure_transport_number ?? "", family.drop_required ? "Yes" : "No",
         family.room_required ? "Yes" : "No", allocatedFamilyIds.has(family.id) ? "Yes" : "No",
@@ -630,10 +634,11 @@ export default function GuestsPage() {
   }
 
   const guestSummary = useMemo(() => {
-    const countPeople = (status: string) =>
-      families
-        .filter((family) => family.rsvp_status === status)
-        .reduce((total, family) => total + (family.guest_count ?? 0), 0) +
+    const countPeople = (status: "confirmed" | "pending" | "declined") =>
+      families.reduce((total, family) => total + Number(
+        status === "confirmed" ? family.confirmed_count :
+        status === "pending" ? family.pending_count : family.declined_count
+      ), 0) +
       individualGuests.filter((guest) => guest.rsvp_status === status).length;
 
     return {
@@ -732,7 +737,9 @@ export default function GuestsPage() {
               ["Relatives", "Relatives"],
               ["Business Acquaintances", "Business"],
               ["Others", "Others"],
+              ["confirmed", "Confirmed RSVP"],
               ["pending", "Pending RSVP"],
+              ["declined", "Declined RSVP"],
             ].map(([value, label]) => (
               <button
                 key={value}
@@ -875,22 +882,10 @@ export default function GuestsPage() {
                             </div>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-3">
-                            <span
-                              className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                                family.rsvp_status === "confirmed"
-                                  ? "bg-green-100 text-green-700"
-                                  : family.rsvp_status === "declined"
-                                    ? "bg-red-100 text-red-700"
-                                    : "bg-amber-100 text-amber-700"
-                              }`}
-                            >
-                              {family.rsvp_status === "confirmed"
-                                ? "Confirmed"
-                                : family.rsvp_status === "declined"
-                                  ? "Declined"
-                                  : "Pending"}
-                            </span>
+                          <div className="flex shrink-0 flex-col items-end gap-1 text-xs font-semibold">
+                            <span className="text-green-700">{family.confirmed_count} confirmed</span>
+                            <span className="text-amber-700">{family.pending_count} pending</span>
+                            <span className="text-red-700">{family.declined_count} declined</span>
 
                             <span className="text-slate-400">→</span>
                           </div>
