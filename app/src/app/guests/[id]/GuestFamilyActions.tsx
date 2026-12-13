@@ -13,6 +13,9 @@ type Family = {
   id: string;
   family_name: string;
   guest_count: number;
+  confirmed_count: number;
+  pending_count: number;
+  declined_count: number;
   guest_owner_id: string;
   rsvp_status: string;
   relationship_category: string;
@@ -45,7 +48,9 @@ export default function GuestFamilyActions({ family, owners }: Props) {
   const [familyName, setFamilyName] = useState(family.family_name);
   const [guestCount, setGuestCount] = useState(String(family.guest_count ?? 1));
   const [ownerId, setOwnerId] = useState(family.guest_owner_id);
-  const [rsvpStatus, setRsvpStatus] = useState(family.rsvp_status);
+  const [confirmedCount, setConfirmedCount] = useState(String(family.confirmed_count ?? 0));
+  const [pendingCount, setPendingCount] = useState(String(family.pending_count ?? family.guest_count ?? 1));
+  const [declinedCount, setDeclinedCount] = useState(String(family.declined_count ?? 0));
   const [relationshipCategory, setRelationshipCategory] = useState(family.relationship_category ?? "Others");
   const [notes, setNotes] = useState(family.notes ?? "");
   const [arrivalMode, setArrivalMode] = useState(family.arrival_mode ?? "");
@@ -73,6 +78,9 @@ export default function GuestFamilyActions({ family, owners }: Props) {
     setError("");
 
     const count = Number(guestCount);
+    const confirmed = Number(confirmedCount);
+    const pending = Number(pendingCount);
+    const declined = Number(declinedCount);
 
     if (!familyName.trim()) {
       setError("Family name is required.");
@@ -81,6 +89,15 @@ export default function GuestFamilyActions({ family, owners }: Props) {
 
     if (!Number.isInteger(count) || count < 1) {
       setError("Number of persons must be at least 1.");
+      return;
+    }
+
+    if ([confirmed, pending, declined].some((value) => !Number.isInteger(value) || value < 0)) {
+      setError("RSVP counts must be whole numbers and cannot be negative.");
+      return;
+    }
+    if (confirmed + pending + declined !== count) {
+      setError("Confirmed, pending and declined counts must add up to the total number of persons.");
       return;
     }
 
@@ -96,8 +113,10 @@ export default function GuestFamilyActions({ family, owners }: Props) {
       .update({
         family_name: familyName.trim(),
         guest_count: count,
+        confirmed_count: confirmed,
+        pending_count: pending,
+        declined_count: declined,
         guest_owner_id: ownerId,
-        rsvp_status: rsvpStatus,
         relationship_category: relationshipCategory,
         arrival_mode: arrivalMode || null,
         arrival_date: arrivalDate || null,
@@ -126,22 +145,6 @@ export default function GuestFamilyActions({ family, owners }: Props) {
     router.refresh();
   }
 
-  async function updateRsvp(status: string) {
-    setError("");
-
-    const { error: updateError } = await supabase
-      .from("guest_families")
-      .update({ rsvp_status: status })
-      .eq("id", family.id);
-
-    if (updateError) {
-      console.error(updateError);
-      setError(updateError.message);
-      return;
-    }
-
-    router.refresh();
-  }
 
   async function deleteFamily() {
     const confirmed = window.confirm(
@@ -203,7 +206,11 @@ export default function GuestFamilyActions({ family, owners }: Props) {
                 type="number"
                 min="1"
                 value={guestCount}
-                onChange={(e) => setGuestCount(e.target.value)}
+                onChange={(e) => {
+                const value = e.target.value;
+                setGuestCount(value);
+                setPendingCount(String(Math.max(0, Number(value || 0) - Number(confirmedCount || 0) - Number(declinedCount || 0))));
+              }}
                 className={inputClass()}
                 required
               />
@@ -233,17 +240,15 @@ export default function GuestFamilyActions({ family, owners }: Props) {
               <option value="Family">Family</option><option value="Friends">Friends</option><option value="Relatives">Relatives</option><option value="Business Acquaintances">Business Acquaintances</option><option value="Others">Others</option>
             </select>
           </div>
-          <div>
-            <label className={labelClass()}>RSVP</label>
-            <select
-              value={rsvpStatus}
-              onChange={(e) => setRsvpStatus(e.target.value)}
-              className={inputClass()}
-            >
-              <option value="pending">Pending</option>
-              <option value="confirmed">Confirmed</option>
-              <option value="declined">Declined</option>
-            </select>
+          <div className="rounded-xl border border-slate-200 p-4">
+            <h3 className="mb-3 text-sm font-semibold text-slate-900">Family RSVP Headcount</h3>
+            <p className="mb-3 text-xs text-slate-500">Enter numbers only. No individual family-member names are required.</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div><label className={labelClass()}>Confirmed</label><input type="number" min="0" step="1" value={confirmedCount} onChange={(e) => setConfirmedCount(e.target.value)} className={inputClass()} /></div>
+              <div><label className={labelClass()}>Pending</label><input type="number" min="0" step="1" value={pendingCount} onChange={(e) => setPendingCount(e.target.value)} className={inputClass()} /></div>
+              <div><label className={labelClass()}>Declined</label><input type="number" min="0" step="1" value={declinedCount} onChange={(e) => setDeclinedCount(e.target.value)} className={inputClass()} /></div>
+            </div>
+            <p className="mt-3 text-xs text-slate-500">Total: {Number(confirmedCount || 0) + Number(pendingCount || 0) + Number(declinedCount || 0)} / {Number(guestCount || 0)} persons</p>
           </div>
 
           <div className="rounded-xl border border-slate-200 p-4">
@@ -315,29 +320,14 @@ export default function GuestFamilyActions({ family, owners }: Props) {
         </div>
       )}
 
-      <div className="mb-6">
-        <p className="mb-2 text-sm font-medium text-slate-700">Change RSVP</p>
-
-        <div className="flex flex-wrap gap-2">
-          {[
-            ["pending", "Pending"],
-            ["confirmed", "Confirmed"],
-            ["declined", "Declined"],
-          ].map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => updateRsvp(value)}
-              className={`rounded-lg px-4 py-2.5 text-sm font-medium transition ${
-                family.rsvp_status === value
-                  ? "bg-slate-900 text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+      <div className="mb-6 rounded-xl bg-slate-50 p-4">
+        <p className="mb-3 text-sm font-medium text-slate-700">Current RSVP Headcount</p>
+        <div className="grid grid-cols-3 gap-3 text-center">
+          <div><p className="text-xl font-bold text-green-700">{family.confirmed_count}</p><p className="text-xs text-slate-500">Confirmed</p></div>
+          <div><p className="text-xl font-bold text-amber-700">{family.pending_count}</p><p className="text-xs text-slate-500">Pending</p></div>
+          <div><p className="text-xl font-bold text-red-700">{family.declined_count}</p><p className="text-xs text-slate-500">Declined</p></div>
         </div>
+        <p className="mt-3 text-xs text-slate-500">Use Edit Family to update these counts. The three numbers must equal the family total.</p>
       </div>
 
       <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-6">
