@@ -70,7 +70,7 @@ export default async function HomePage() {
 
     supabase
       .from("guest_families")
-      .select("id, guest_count, invited, rsvp_status")
+      .select("id, guest_count, confirmed_count, pending_count, declined_count, invited, rsvp_status")
       .eq("wedding_id", wedding.id),
 
     supabase
@@ -101,8 +101,7 @@ export default async function HomePage() {
   ).length;
 
   const confirmedFamilyPersons = familyList
-    .filter((family) => family.rsvp_status === "confirmed")
-    .reduce((sum, family) => sum + Number(family.guest_count || 0), 0);
+    .reduce((sum, family) => sum + Number(family.confirmed_count || 0), 0);
 
   const confirmedIndividuals = individualList.filter(
     (guest) => guest.rsvp_status === "confirmed",
@@ -111,10 +110,8 @@ export default async function HomePage() {
   const confirmedGuests = confirmedFamilyPersons + confirmedIndividuals;
 
   const pendingFamilyPersons = familyList
-    .filter(
-      (family) => family.invited === true && family.rsvp_status !== "confirmed",
-    )
-    .reduce((sum, family) => sum + Number(family.guest_count || 0), 0);
+    .filter((family) => family.invited === true)
+    .reduce((sum, family) => sum + Number(family.pending_count || 0), 0);
 
   const pendingIndividuals = individualList.filter(
     (guest) => guest.invited === true && guest.rsvp_status !== "confirmed",
