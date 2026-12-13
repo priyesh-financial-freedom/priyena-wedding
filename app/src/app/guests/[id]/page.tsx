@@ -65,7 +65,9 @@ export default async function GuestFamilyPage({ params }: PageProps) {
                 ? "Confirmed"
                 : family.rsvp_status === "declined"
                   ? "Declined"
-                  : "Pending RSVP"}
+                  : family.rsvp_status === "partial"
+                    ? "Partially Confirmed"
+                    : "Pending RSVP"}
             </div>
           </div>
         </div>
@@ -97,10 +99,16 @@ export default async function GuestFamilyPage({ params }: PageProps) {
               <p className="mt-1 font-medium text-slate-900">{family.relationship_category ?? "Others"}</p>
             </div>
             <div>
-              <p className="text-sm text-slate-500">RSVP</p>
-              <p className="mt-1 font-medium capitalize text-slate-900">
-                {family.rsvp_status}
-              </p>
+              <p className="text-sm text-slate-500">Confirmed</p>
+              <p className="mt-1 font-semibold text-green-700">{family.confirmed_count}</p>
+            </div>
+            <div>
+              <p className="text-sm text-slate-500">Pending</p>
+              <p className="mt-1 font-semibold text-amber-700">{family.pending_count}</p>
+            </div>
+            <div>
+              <p className="text-sm text-slate-500">Declined</p>
+              <p className="mt-1 font-semibold text-red-700">{family.declined_count}</p>
             </div>
           </div>
         </section>
@@ -140,6 +148,9 @@ export default async function GuestFamilyPage({ params }: PageProps) {
             id: family.id,
             family_name: family.family_name,
             guest_count: family.guest_count,
+            confirmed_count: family.confirmed_count,
+            pending_count: family.pending_count,
+            declined_count: family.declined_count,
             guest_owner_id: family.guest_owner_id,
             rsvp_status: family.rsvp_status,
             relationship_category: family.relationship_category ?? "Others",
