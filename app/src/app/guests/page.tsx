@@ -593,7 +593,7 @@ export default function GuestsPage() {
       id ? ownerMap.get(id) ?? "Unassigned" : "Unassigned";
     const rows: Array<Array<string | number | null>> = [[
       "Guest / Family", "Entry Type", "Persons", "Owner", "Relationship Category",
-      "RSVP Status", "Arrival Mode", "Arrival Date", "Arrival Time", "Arrival Point", "Arrival Flight/Train No.", "Pickup Required",
+      "RSVP Status", "Confirmed", "Pending", "Declined", "Arrival Mode", "Arrival Date", "Arrival Time", "Arrival Point", "Arrival Flight/Train No.", "Pickup Required",
       "Departure Date", "Departure Time", "Departure Point", "Departure Flight/Train No.", "Drop Required", "Room Required", "Room Allocated", "Hotel", "Room Number", "Room Type", "Notes",
     ]];
 
@@ -617,6 +617,9 @@ export default function GuestsPage() {
       rows.push([
         guest.full_name, "Individual", 1, ownerName(guest.guest_owner_id),
         guest.relationship_category ?? "Others", guest.rsvp_status,
+        guest.rsvp_status === "confirmed" ? 1 : 0,
+        guest.rsvp_status === "pending" ? 1 : 0,
+        guest.rsvp_status === "declined" ? 1 : 0,
         guest.arrival_mode ?? "", guest.arrival_date ?? "", guest.arrival_time ?? "",
         guest.arrival_point ?? "", guest.arrival_transport_number ?? "", guest.pickup_required ? "Yes" : "No",
         guest.departure_date ?? "", guest.departure_time ?? "", guest.departure_point ?? "", guest.departure_transport_number ?? "", guest.drop_required ? "Yes" : "No",
