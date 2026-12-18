@@ -81,7 +81,7 @@ export default async function HomePage() {
 
     supabase
       .from("budget_items")
-      .select("budget_amount, paid_amount")
+      .select("id, budget_amount, paid_amount")
       .eq("wedding_id", wedding.id),
 
     supabase
@@ -139,7 +139,7 @@ export default async function HomePage() {
     (sum, item) =>
       sum + Math.max(
         0,
-        Number(item.budget_amount || 0) - Number(item.paid_amount || 0),
+        Number(item.budget_amount || 0) - (paidByItem.get(item.id) ?? Number(item.paid_amount || 0)),
       ),
     0,
   );
