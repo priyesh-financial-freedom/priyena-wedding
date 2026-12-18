@@ -75,16 +75,7 @@ export default function RootLayout({
                 className="rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-[#fff3ed] sm:px-4 sm:text-sm"
               >
                 Expenses
-              </Link>
-
-              <Link
-                href="/budget"
-                className="rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-[#fff3ed] sm:px-4 sm:text-sm"
-              >
-                Budget
-              </Link>
-
-              <Link
+              </Link><Link
                 href="/accommodation"
                 className="rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-[#fff3ed] sm:px-4 sm:text-sm"
               >
