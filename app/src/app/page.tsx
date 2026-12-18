@@ -119,20 +119,31 @@ export default async function HomePage() {
 
   const pendingRsvp = pendingFamilyPersons + pendingIndividuals;
 
-  const totalBudget = budgetList.reduce(
-    (sum, item) => sum + Number(item.budget_amount || 0),
+  const totalSpent = paymentList.reduce(
+    (sum, payment) => sum + Number(payment.payment_amount || 0),
     0,
   );
 
-  const totalPaid = paymentList.reduce((sum, payment) => {
-    if (!payment.budget_item_id && !payment.category_id) {
-      return sum;
+  const paidByItem = new Map<string, number>();
+  paymentList.forEach((payment) => {
+    if (payment.budget_item_id) {
+      paidByItem.set(
+        payment.budget_item_id,
+        (paidByItem.get(payment.budget_item_id) ?? 0) +
+          Number(payment.payment_amount || 0),
+      );
     }
+  });
 
-    return sum + Number(payment.payment_amount || 0);
-  }, 0);
-
-  const balanceRemaining = totalBudget - totalPaid;
+  const totalPending = budgetList.reduce(
+    (sum, item) =>
+      sum + Math.max(
+        0,
+        Number(item.budget_amount || 0) - Number(item.paid_amount || 0),
+      ),
+    0,
+  );
+  const overallExpenditure = totalSpent + totalPending;
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#fffaf5] text-slate-900">
@@ -267,46 +278,33 @@ export default async function HomePage() {
           )}
         </section>
 
-        {/* BUDGET */}
+        {/* EXPENSES */}
         <section className="mt-6 rounded-2xl border border-[#eadfd5] bg-white/90 p-5 shadow-sm sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-serif text-2xl font-semibold text-[#7f2935]">
-                Wedding Budget
+                Wedding Expenses
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                A quick view of the wedding finances.
+                Paid, outstanding and total expected expenditure.
               </p>
             </div>
-
-            <Link
-              href="/budget"
-              className="text-sm font-semibold text-[#9a3150] hover:underline"
-            >
-              Manage Budget →
+            <Link href="/expenses" className="text-sm font-semibold text-[#9a3150] hover:underline">
+              Manage Expenses →
             </Link>
           </div>
-
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-[#fff8ed] p-4">
-              <p className="text-xs text-slate-500">Total Budgeted</p>
-              <p className="mt-2 text-xl font-bold sm:text-2xl">
-                {formatCurrency(totalBudget)}
-              </p>
-            </div>
-
             <div className="rounded-xl bg-[#f3f8f1] p-4">
-              <p className="text-xs text-slate-500">Total Paid</p>
-              <p className="mt-2 text-xl font-bold sm:text-2xl">
-                {formatCurrency(totalPaid)}
-              </p>
+              <p className="text-xs text-slate-500">Total Spent</p>
+              <p className="mt-2 text-xl font-bold sm:text-2xl">{formatCurrency(totalSpent)}</p>
             </div>
-
+            <div className="rounded-xl bg-[#fff8ed] p-4">
+              <p className="text-xs text-slate-500">Remaining to Pay</p>
+              <p className="mt-2 text-xl font-bold sm:text-2xl">{formatCurrency(totalPending)}</p>
+            </div>
             <div className="rounded-xl bg-[#f3f6fb] p-4">
-              <p className="text-xs text-slate-500">Balance Remaining</p>
-              <p className="mt-2 text-xl font-bold sm:text-2xl">
-                {formatCurrency(balanceRemaining)}
-              </p>
+              <p className="text-xs text-slate-500">Overall Expenditure</p>
+              <p className="mt-2 text-xl font-bold sm:text-2xl">{formatCurrency(overallExpenditure)}</p>
             </div>
           </div>
         </section>
@@ -349,17 +347,17 @@ export default async function HomePage() {
             </Link>
 
             <Link
-              href="/budget"
+              href="/expenses"
               className="group rounded-xl border border-[#eadfd5] bg-[#f7faf4] p-5 transition hover:-translate-y-0.5 hover:shadow-sm"
             >
               <p className="text-lg font-semibold text-slate-900">
-                Manage Budget
+                Manage Expenses
               </p>
               <p className="mt-1 text-sm text-slate-500">
-                Track budgeted, quoted and paid expenses.
+                Track paid and outstanding wedding expenses.
               </p>
               <p className="mt-4 text-sm font-semibold text-[#467052]">
-                Open Budget →
+                Open Expenses →
               </p>
             </Link>
           </div>
