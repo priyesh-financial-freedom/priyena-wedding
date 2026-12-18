@@ -259,6 +259,8 @@ export default function ExpensesPage() {
               <div><p className="font-medium">{p.notes || "Payment"}</p><p className="text-xs text-slate-500">{p.payment_date ? formatDate(p.payment_date) : "Date not recorded"} · {categories.find(c=>c.id===p.category_id)?.name || "Uncategorised"} · {p.paid_by || "Paid by not recorded"}</p></div>
               <strong>{money(Number(p.payment_amount))}</strong></div>)}</div>
           </section>}
+            </>
+          )}
         </>}
       </div>
     </main>
