@@ -31,6 +31,7 @@ export default function ExpensesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [showExpenseForm, setShowExpenseForm] = useState(false);
+  const [activeExpenseTab, setActiveExpenseTab] = useState<"pending" | "done">("pending");
   const [editingId, setEditingId] = useState("");
   const [paymentFor, setPaymentFor] = useState("");
   const [newCategory, setNewCategory] = useState("");
@@ -172,7 +173,7 @@ export default function ExpensesPage() {
           <div><h1 className="font-serif text-3xl font-semibold text-[#7f2935]">Wedding Expenses</h1>
             <p className="mt-1 text-sm text-slate-500">A single view of what is paid and what is still to be paid.</p></div>
           <button onClick={() => { clearExpenseForm(); setShowExpenseForm(true); }}
-            className="rounded-xl bg-[#7f2935] px-5 py-3 text-sm font-semibold text-white">+ Add Expense</button>
+            className="rounded-xl bg-[#7f2935] px-5 py-3 text-sm font-semibold text-white">+ Add Expense to Be Done</button>
         </div>
 
         <div className="mb-6 grid gap-3 sm:grid-cols-3">
@@ -232,13 +233,26 @@ export default function ExpensesPage() {
         </section>}
 
         {loading ? <div className="rounded-2xl bg-white p-8 text-sm text-slate-500">Loading expenses…</div> : <>
-          <ExpenseGroup title="Expenses To Be Done" subtitle="Unpaid and partially paid expenses remain here until fully settled." items={pendingExpenses}
-            paidByExpense={paidByExpense} categories={categories} payments={payments}
-            onEdit={startEdit} onPay={setPaymentFor} />
-          <ExpenseGroup title="Expenses Done" subtitle="Fully paid expenses and your existing standalone payment entries." items={doneExpenses}
-            paidByExpense={paidByExpense} categories={categories} payments={payments}
-            onEdit={startEdit} onPay={setPaymentFor} />
-          {standalonePayments.length > 0 && <section className="mt-6 rounded-2xl border border-[#eadfd5] bg-white p-5 shadow-sm">
+          <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-[#eadfd5] bg-white p-2 shadow-sm">
+            <button type="button" onClick={() => setActiveExpenseTab("pending")}
+              className={`rounded-xl px-3 py-3 text-sm font-semibold transition-colors ${activeExpenseTab === "pending" ? "bg-[#7f2935] text-white" : "text-slate-600 hover:bg-[#fff3ed]"}`}>
+              Expenses To Be Done <span className={`ml-1 rounded-full px-2 py-0.5 text-xs ${activeExpenseTab === "pending" ? "bg-white/20" : "bg-slate-100"}`}>{pendingExpenses.length}</span>
+            </button>
+            <button type="button" onClick={() => setActiveExpenseTab("done")}
+              className={`rounded-xl px-3 py-3 text-sm font-semibold transition-colors ${activeExpenseTab === "done" ? "bg-[#7f2935] text-white" : "text-slate-600 hover:bg-[#fff3ed]"}`}>
+              Expenses Done <span className={`ml-1 rounded-full px-2 py-0.5 text-xs ${activeExpenseTab === "done" ? "bg-white/20" : "bg-slate-100"}`}>{doneExpenses.length + standalonePayments.length}</span>
+            </button>
+          </div>
+          {activeExpenseTab === "pending" ? (
+            <ExpenseGroup title="Expenses To Be Done" subtitle="Add future expenses here. Unpaid and partially paid expenses remain here until fully settled." items={pendingExpenses}
+              paidByExpense={paidByExpense} categories={categories} payments={payments}
+              onEdit={startEdit} onPay={setPaymentFor} />
+          ) : (
+            <>
+              <ExpenseGroup title="Expenses Done" subtitle="Fully paid expenses and your existing standalone payment entries." items={doneExpenses}
+                paidByExpense={paidByExpense} categories={categories} payments={payments}
+                onEdit={startEdit} onPay={setPaymentFor} />
+              {standalonePayments.length > 0 && <section className="mt-6 rounded-2xl border border-[#eadfd5] bg-white p-5 shadow-sm">
             <h2 className="font-semibold">Existing Payments Not Linked to an Expense</h2>
             <p className="mt-1 text-xs text-slate-500">Retained exactly as recorded; no payment history has been removed.</p>
             <div className="mt-3 divide-y">{standalonePayments.map(p=><div key={p.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
