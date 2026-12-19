@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/lib/dateUtils";
 import FunctionAttendanceActions from "./FunctionAttendanceActions";
 import FunctionActions from "./FunctionActions";
+import AttendingSummary from "./AttendingSummary";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -137,6 +138,22 @@ export default async function FunctionDetailPage({ params }: PageProps) {
     ]),
   );
 
+  const attendingFamilies = families
+    .filter((family) => familyAttendanceMap.get(family.id)?.attendance_status === "attending")
+    .map((family) => ({
+      name: family.family_name,
+      persons: family.guest_count ?? 0,
+      detail: family.primary_contact_name ? `Contact: ${family.primary_contact_name}` : "Family invitation",
+    }));
+
+  const attendingIndividuals = individuals
+    .filter((guest) => individualAttendanceMap.get(guest.id)?.attendance_status === "attending")
+    .map((guest) => ({
+      name: guest.full_name,
+      persons: 1,
+      detail: "Individual guest",
+    }));
+
   const totalFamilyPersons = families.reduce(
     (total, family) => total + (family.guest_count ?? 0),
     0,
@@ -241,12 +258,10 @@ export default async function FunctionDetailPage({ params }: PageProps) {
                 <div className="text-xs text-slate-500">Persons</div>
               </div>
 
-              <div className="rounded-lg bg-green-100 p-4 text-center">
-                <div className="text-2xl font-bold text-green-800">
-                  {attendingCount}
-                </div>
-                <div className="text-xs text-green-700">Attending</div>
-              </div>
+              <AttendingSummary
+                count={attendingCount}
+                attendees={[...attendingFamilies, ...attendingIndividuals]}
+              />
 
               <div className="rounded-lg bg-orange-100 p-4 text-center">
                 <div className="text-2xl font-bold text-orange-800">
