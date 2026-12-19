@@ -105,6 +105,8 @@ export default function AccommodationAllocationsPage() {
   const [roomTypeId, setRoomTypeId] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
   const [selectedExistingRoomId, setSelectedExistingRoomId] = useState<string | null>(null);
+  const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
+  const [editRoomNumber, setEditRoomNumber] = useState("");
 
   const [occupants, setOccupants] = useState<NewOccupant[]>([
     {
@@ -701,6 +703,52 @@ export default function AccommodationAllocationsPage() {
     }
 
     await loadData();
+  }
+
+  async function saveRoomNumber(row: AllocationDisplay) {
+    setError("");
+    const nextNumber = editRoomNumber.trim();
+    if (!nextNumber) {
+      setError("Please enter or select a room number.");
+      return;
+    }
+
+    const roomType = roomTypes.find((item) => item.id === row.room.room_type_id);
+    if (roomType?.room_number_start != null && roomType?.room_number_end != null) {
+      const numericNumber = Number(nextNumber);
+      if (!Number.isInteger(numericNumber) || numericNumber < roomType.room_number_start || numericNumber > roomType.room_number_end) {
+        setError(`Choose a room number between ${roomType.room_number_start} and ${roomType.room_number_end}.`);
+        return;
+      }
+    }
+
+    const alreadyUsed = allocations.some((item) =>
+      item.room.id !== row.room.id &&
+      item.room.room_type_id === row.room.room_type_id &&
+      item.room.room_number === nextNumber &&
+      item.occupants.length > 0
+    );
+    if (alreadyUsed) {
+      setError("That room number is already allocated. Please choose another available room.");
+      return;
+    }
+
+    setSaving(true);
+    const { error: updateError } = await supabase
+      .from("accommodation_allocation_rooms")
+      .update({ room_number: nextNumber })
+      .eq("id", row.room.id);
+
+    if (updateError) {
+      setError(updateError.message);
+      setSaving(false);
+      return;
+    }
+
+    setEditingRoomId(null);
+    setEditRoomNumber("");
+    await loadData();
+    setSaving(false);
   }
 
   function occupantName(occupant: Occupant) {
@@ -1344,6 +1392,7 @@ export default function AccommodationAllocationsPage() {
                           <h3 className="text-lg font-bold text-slate-900">
                             Room {row.room.room_number || "TBD"}
                           </h3>
+                          <span className="text-xs text-slate-500">{hotelName(row.allocation.hotel_id)}</span>
 
                           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
                             {roomTypeName(row.room.room_type_id)}
@@ -1421,15 +1470,44 @@ export default function AccommodationAllocationsPage() {
                       )}
                     </div>
 
-                    <div className="mt-4 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => cancelAllocation(row.allocation.id)}
-                        className="rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
-                      >
-                        Cancel Allocation
-                      </button>
-                    </div>
+                    {editingRoomId === row.room.id ? (
+                      <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-slate-100 pt-4">
+                        <div className="min-w-48 flex-1">
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">New room number</label>
+                          {roomTypes.find((item) => item.id === row.room.room_type_id)?.room_number_start != null && roomTypes.find((item) => item.id === row.room.room_type_id)?.room_number_end != null ? (
+                            <select value={editRoomNumber} onChange={(event) => setEditRoomNumber(event.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                              <option value="">Select available room</option>
+                              {Array.from({ length: (roomTypes.find((item) => item.id === row.room.room_type_id)!.room_number_end! - roomTypes.find((item) => item.id === row.room.room_type_id)!.room_number_start! + 1) }, (_, index) => String(roomTypes.find((item) => item.id === row.room.room_type_id)!.room_number_start! + index))
+                                .filter((number) => number === row.room.room_number || !allocations.some((item) => item.room.id !== row.room.id && item.room.room_type_id === row.room.room_type_id && item.room.room_number === number && item.occupants.length > 0))
+                                .map((number) => <option key={number} value={number}>Room {number}</option>)}
+                            </select>
+                          ) : (
+                            <input type="text" value={editRoomNumber} onChange={(event) => setEditRoomNumber(event.target.value)} placeholder="Enter room number" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+                          )}
+                        </div>
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => { setEditingRoomId(null); setEditRoomNumber(""); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600">Cancel</button>
+                          <button type="button" onClick={() => saveRoomNumber(row)} disabled={saving} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60">{saving ? "Saving..." : "Save Room Number"}</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+                        <button
+                          type="button"
+                          onClick={() => { setEditingRoomId(row.room.id); setEditRoomNumber(row.room.room_number || ""); setError(""); }}
+                          className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50"
+                        >
+                          Change Room Number
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => cancelAllocation(row.allocation.id)}
+                          className="rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
+                        >
+                          Cancel Allocation
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
