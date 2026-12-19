@@ -752,10 +752,13 @@ export default function ManageHotelPage() {
                       step="1"
                       value={roomForm.numberOfRooms}
                       onChange={(event) =>
-                        setRoomForm((current) => ({
-                          ...current,
-                          numberOfRooms: event.target.value,
-                        }))
+                        setRoomForm((current) => {
+                          const count = event.target.value;
+                          const end = current.roomNumberStart !== "" && Number.isInteger(Number(count)) && Number(count) > 0
+                            ? String(Number(current.roomNumberStart) + Number(count) - 1)
+                            : current.roomNumberEnd;
+                          return { ...current, numberOfRooms: count, roomNumberEnd: end };
+                        })
                       }
                       className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     />
