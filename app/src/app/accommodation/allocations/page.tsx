@@ -117,7 +117,7 @@ export default function AccommodationAllocationsPage() {
     },
   ]);
 
-  const DEFAULT_CHECK_IN = "2027-01-24";
+  const DEFAULT_CHECK_IN = "2027-01-25";
   const DEFAULT_CHECK_OUT = "2027-01-26";
 
   const [checkIn, setCheckIn] = useState(DEFAULT_CHECK_IN);
