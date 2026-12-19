@@ -779,7 +779,7 @@ export default function GuestsPage() {
                     <div key={group.key} className="rounded-xl border border-blue-100 bg-white p-5 shadow-sm">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                         <div>
-                          <span className="inline-flex rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">Room {group.roomNumber}</span>
+                          <span className="inline-flex rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">{group.hotelName} · Room {group.roomNumber}</span>
                           <p className="mt-1 text-sm text-slate-500">{group.hotelName} · {group.roomType}</p>
                         </div>
                         <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
@@ -859,7 +859,7 @@ export default function GuestsPage() {
                               </h3>
                               {roomAssignments[`family:${family.id}`] && (
                                 <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                                  Room {roomAssignments[`family:${family.id}`].roomNumber}
+                                  {roomAssignments[`family:${family.id}`].hotelName} · Room {roomAssignments[`family:${family.id}`].roomNumber}
                                 </span>
                               )}
                             </div>
@@ -950,7 +950,7 @@ export default function GuestsPage() {
                               </h3>
                               {roomAssignments[`guest:${guest.id}`] && (
                                 <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                                  Room {roomAssignments[`guest:${guest.id}`].roomNumber}
+                                  {roomAssignments[`guest:${guest.id}`].hotelName} · Room {roomAssignments[`guest:${guest.id}`].roomNumber}
                                 </span>
                               )}
 
