@@ -204,6 +204,13 @@ export default function AccommodationPage() {
           </Link>
 
           <Link
+            href="/accommodation/register"
+            className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+          >
+            Guest Room Register
+          </Link>
+
+          <Link
             href="/accommodation/new"
             className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
           >
