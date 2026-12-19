@@ -87,13 +87,12 @@ export default function RoomAllocationRegisterPage() {
   useEffect(() => { void loadData(); }, []);
 
   function openAllocation(row: Row) {
-    const defaultHotel = hotels[0];
     setAllocatingKey(row.key);
-    setAllocationHotelId(defaultHotel?.id || "");
+    setAllocationHotelId("");
     setAllocationRoomTypeId("");
     setAllocationRoomNumber("");
-    setAllocationCheckIn(defaultHotel?.check_in_date || "2027-01-25");
-    setAllocationCheckOut(defaultHotel?.check_out_date || "2027-01-26");
+    setAllocationCheckIn("2027-01-25");
+    setAllocationCheckOut("2027-01-26");
     setError(""); setNotice("");
   }
 
