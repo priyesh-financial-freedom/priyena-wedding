@@ -38,8 +38,8 @@ export default function RoomAllocationRegisterPage() {
       supabase.from("accommodation_room_types").select("id,hotel_id,room_type,room_number_start,room_number_end").order("room_type"),
       supabase.from("guest_families").select("id,family_name,guest_count,room_required,guest_owner_id,relationship_category,rsvp_status,confirmed_count,pending_count,declined_count").eq("wedding_id", wedding.data.id).order("family_name"),
       supabase.from("guests").select("id,full_name,room_required,guest_owner_id,relationship_category,rsvp_status").eq("wedding_id", wedding.data.id).is("guest_family_id", null).order("full_name"),
-      supabase.from("family_members").select("id,name").eq("active", true).order("display_order"),
       supabase.from("accommodation_allocations").select("id,guest_family_id,guest_id,hotel_id,check_in_date,check_out_date,status").eq("wedding_id", wedding.data.id).neq("status","cancelled"),
+      supabase.from("family_members").select("id,name").eq("active", true).order("display_order"),
     ]);
     if (h.error || rt.error || f.error || g.error || a.error || members.error) { setError(h.error?.message || rt.error?.message || f.error?.message || g.error?.message || a.error?.message || members.error?.message || "Could not load register."); setLoading(false); return; }
     const hotelsData = h.data || [], typesData = rt.data || [], families = f.data || [], guests = g.data || [], allocations = a.data || [];
