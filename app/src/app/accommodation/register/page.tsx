@@ -139,6 +139,23 @@ export default function RoomAllocationRegisterPage() {
     setSavingId("");
   }
 
+  async function markRoomRequired(row: Row) {
+    if (row.roomRequired) return;
+    setError(""); setNotice(""); setSavingId(row.key);
+    const table = row.kind === "family" ? "guest_families" : "guests";
+    const { error: updateError } = await supabase
+      .from(table)
+      .update({ room_required: true })
+      .eq("id", row.id);
+    if (updateError) {
+      setError(updateError.message);
+    } else {
+      setRows(current => current.map(item => item.key === row.key ? { ...item, roomRequired: true } : item));
+      setNotice(`Room requirement enabled for ${row.name}. You can now allocate a room from this register.`);
+    }
+    setSavingId("");
+  }
+
   const visible = useMemo(() => rows.filter(row => {
     if (hotelFilter !== "all" && row.allocation?.hotel_id !== hotelFilter) return false;
     if (filter === "allocated" && !row.room) return false;
@@ -179,7 +196,7 @@ export default function RoomAllocationRegisterPage() {
           <tbody>{visible.map(row=><tr key={row.key} className="hover:bg-blue-50/40">
             <td className="border-b px-3 py-3 font-semibold text-slate-900">{row.name}<span className="mt-1 block text-xs font-normal text-slate-500">{row.kind==="family"?"Family":"Individual guest"}</span></td>
             <td className="border-b px-3 py-3">{row.persons}</td>
-            <td className="border-b px-3 py-3">{row.roomRequired?"Yes":"No"}</td>
+            <td className="border-b px-3 py-3"><div className="flex flex-col items-start gap-2"><span>{row.roomRequired?"Yes":"No"}</span>{!row.roomRequired && !row.room && <button type="button" onClick={() => void markRoomRequired(row)} disabled={savingId===row.key} className="rounded-md border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">{savingId===row.key?"Updating...":"Mark Required"}</button>}</div></td>
             <td className="border-b px-3 py-3">{row.hotelName || "—"}</td>
             <td className="border-b px-3 py-3">{row.roomType || "—"}</td>
             <td className="border-b px-3 py-3">{row.room ? <select aria-label={"Room number for "+row.name} value={row.room.room_number || ""} disabled={savingId===row.key} onChange={e=>void changeRoom(row,e.target.value)} className="min-w-24 rounded-md border border-blue-200 bg-white px-2 py-1.5 font-semibold text-blue-700"><option value="">Not set</option>{roomOptions(row).map(n=><option key={n} value={n}>Room {n}</option>)}</select> : row.roomRequired ? <Link href="/accommodation/allocations" className="text-blue-700 underline">Allocate room</Link> : <span className="text-slate-400">Not required</span>}</td>
