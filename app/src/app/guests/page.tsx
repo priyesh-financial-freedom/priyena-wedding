@@ -402,6 +402,8 @@ export default function GuestsPage() {
         if (filter === "pending") matchesFilter = family.pending_count > 0;
         if (filter === "confirmed") matchesFilter = family.confirmed_count > 0;
         if (filter === "declined") matchesFilter = family.declined_count > 0;
+        if (filter === "room-not-allocated") matchesFilter = family.room_required && !allocatedFamilyIds.has(family.id);
+        if (filter === "room-not-required") matchesFilter = !family.room_required && !allocatedFamilyIds.has(family.id);
 
         if (["Family", "Friends", "Relatives", "Business Acquaintances", "Others"].includes(filter)) {
           matchesFilter = (family.relationship_category ?? "Others") === filter;
@@ -430,7 +432,7 @@ export default function GuestsPage() {
           Number(b.confirmed_count > 0) - Number(a.confirmed_count > 0) ||
           b.confirmed_count - a.confirmed_count,
       );
-  }, [families, ownerMap, search, filter]);
+  }, [families, ownerMap, search, filter, allocatedFamilyIds]);
 
   const filteredIndividuals = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -451,6 +453,8 @@ export default function GuestsPage() {
         if (filter === "pending") {
           matchesFilter = guest.rsvp_status === "pending";
         }
+        if (filter === "room-not-allocated") matchesFilter = guest.room_required && !allocatedGuestIds.has(guest.id);
+        if (filter === "room-not-required") matchesFilter = !guest.room_required && !allocatedGuestIds.has(guest.id);
 
         if (["Family", "Friends", "Relatives", "Business Acquaintances", "Others"].includes(filter)) {
           matchesFilter = (guest.relationship_category ?? "Others") === filter;
@@ -479,7 +483,7 @@ export default function GuestsPage() {
           Number(b.rsvp_status === "confirmed") -
           Number(a.rsvp_status === "confirmed"),
       );
-  }, [individualGuests, ownerMap, search, filter]);
+  }, [individualGuests, ownerMap, search, filter, allocatedGuestIds]);
 
   const visibleSharedRoomGroups = useMemo(() => {
     const matchingFamilyIds = new Set(filteredFamilies.map((family) => family.id));
@@ -743,6 +747,8 @@ export default function GuestsPage() {
               ["confirmed", "Confirmed RSVP"],
               ["pending", "Pending RSVP"],
               ["declined", "Declined RSVP"],
+              ["room-not-allocated", "Room Not Allocated"],
+              ["room-not-required", "Room Not Required"],
             ].map(([value, label]) => (
               <button
                 key={value}
