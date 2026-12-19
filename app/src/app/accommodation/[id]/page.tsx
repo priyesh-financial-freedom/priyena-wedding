@@ -699,9 +699,9 @@ export default function ManageHotelPage() {
         </section>
 
         {showRoomForm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-            <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
-              <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
+          <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-3 sm:items-center sm:p-4">
+            <div className="my-2 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl sm:my-4 sm:max-h-[calc(100dvh-2rem)]">
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-5">
                 <div>
                   <h2 className="text-xl font-semibold text-slate-900">
                     {editingRoom ? "Edit Room Type" : "Add Room Type"}
@@ -721,7 +721,7 @@ export default function ManageHotelPage() {
                 </button>
               </div>
 
-              <form onSubmit={saveRoom} className="space-y-5 px-6 py-6">
+              <form onSubmit={saveRoom} className="min-h-0 space-y-5 overflow-y-auto overscroll-contain px-6 py-6">
                 <div>
                   <label className="mb-2 block text-sm font-medium text-slate-700">
                     Room Type *
