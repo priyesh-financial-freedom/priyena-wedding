@@ -97,9 +97,12 @@ export default function RoomAllocationRegisterPage() {
   }
 
   const selectedAllocationRoomType = roomTypes.find(type => type.id === allocationRoomTypeId);
-  const occupiedRoomNumbers = new Set(rows.filter(row => row.room && row.room.room_type_id === allocationRoomTypeId).map(row => row.room?.room_number));
+  const roomOccupancy = (roomNumber: string) => rows
+    .filter(item => item.room?.room_type_id === allocationRoomTypeId && item.room.room_number === roomNumber && item.allocation?.hotel_id === allocationHotelId)
+    .reduce((sum, item) => sum + Number(item.persons || 0), 0);
   const availableAllocationRoomNumbers = selectedAllocationRoomType && selectedAllocationRoomType.room_number_start != null && selectedAllocationRoomType.room_number_end != null
-    ? Array.from({length: selectedAllocationRoomType.room_number_end - selectedAllocationRoomType.room_number_start + 1}, (_, index) => String(selectedAllocationRoomType.room_number_start! + index)).filter(number => !occupiedRoomNumbers.has(number))
+    ? Array.from({length: selectedAllocationRoomType.room_number_end - selectedAllocationRoomType.room_number_start + 1}, (_, index) => String(selectedAllocationRoomType.room_number_start! + index))
+      .filter(number => roomOccupancy(number) + (rows.find(item => item.key === allocatingKey)?.persons || 0) <= selectedAllocationRoomType.occupancy_capacity)
     : [];
 
   async function saveInlineAllocation(row: Row) {
@@ -107,7 +110,7 @@ export default function RoomAllocationRegisterPage() {
       setError("Please select the hotel, room type, room number and dates."); return;
     }
     if (allocationCheckOut <= allocationCheckIn) { setError("Check-out date must be after check-in date."); return; }
-    if (occupiedRoomNumbers.has(allocationRoomNumber)) { setError("That room is already allocated. Please choose another room."); return; }
+    if (!availableAllocationRoomNumbers.includes(allocationRoomNumber)) { setError("This room does not have enough vacant beds for this family or guest. Please choose another room."); return; }
     setSavingId(row.key); setError(""); setNotice("");
     const {data: allocation, error: allocationError} = await supabase.from("accommodation_allocations").insert({
       wedding_id: weddingId, hotel_id: allocationHotelId, check_in_date: allocationCheckIn, check_out_date: allocationCheckOut,
@@ -282,7 +285,7 @@ export default function RoomAllocationRegisterPage() {
             {allocatingKey === row.key && <tr className="bg-blue-50/60"><td colSpan={9} className="border-b px-3 py-4"><div className="grid gap-3 rounded-lg border border-blue-200 bg-white p-4 md:grid-cols-3">
               <div><label className="mb-1 block text-xs font-semibold text-slate-600">Hotel</label><select value={allocationHotelId} onChange={e=>{setAllocationHotelId(e.target.value);setAllocationRoomTypeId("");setAllocationRoomNumber("");const h=hotels.find(x=>x.id===e.target.value);setAllocationCheckIn(h?.check_in_date||"2027-01-25");setAllocationCheckOut(h?.check_out_date||"2027-01-26");}} className="w-full rounded-md border px-3 py-2"><option value="">Select hotel</option>{hotels.map(h=><option key={h.id} value={h.id}>{h.hotel_name}</option>)}</select></div>
               <div><label className="mb-1 block text-xs font-semibold text-slate-600">Room type</label><select value={allocationRoomTypeId} onChange={e=>{setAllocationRoomTypeId(e.target.value);setAllocationRoomNumber("");}} className="w-full rounded-md border px-3 py-2"><option value="">Select room type</option>{roomTypes.filter(t=>t.hotel_id===allocationHotelId).map(t=><option key={t.id} value={t.id}>{t.room_type} (capacity {t.occupancy_capacity})</option>)}</select></div>
-              <div><label className="mb-1 block text-xs font-semibold text-slate-600">Available room number</label><select value={allocationRoomNumber} onChange={e=>setAllocationRoomNumber(e.target.value)} className="w-full rounded-md border px-3 py-2"><option value="">Select room number</option>{availableAllocationRoomNumbers.map(n=><option key={n} value={n}>Room {n}</option>)}</select></div>
+              <div><label className="mb-1 block text-xs font-semibold text-slate-600">Available room number</label><select value={allocationRoomNumber} onChange={e=>setAllocationRoomNumber(e.target.value)} className="w-full rounded-md border px-3 py-2"><option value="">Select room number</option>{availableAllocationRoomNumbers.map(n=><option key={n} value={n}>Room {n} · {Math.max(0, selectedAllocationRoomType!.occupancy_capacity - roomOccupancy(n))} beds free</option>)}</select></div>
               <div><label className="mb-1 block text-xs font-semibold text-slate-600">Check-in</label><input type="date" value={allocationCheckIn} onChange={e=>setAllocationCheckIn(e.target.value)} className="w-full rounded-md border px-3 py-2"/></div>
               <div><label className="mb-1 block text-xs font-semibold text-slate-600">Check-out</label><input type="date" value={allocationCheckOut} onChange={e=>setAllocationCheckOut(e.target.value)} className="w-full rounded-md border px-3 py-2"/></div>
               <div className="flex items-end gap-2"><button type="button" disabled={savingId===row.key} onClick={()=>void saveInlineAllocation(row)} className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{savingId===row.key?"Saving...":"Allocate Room"}</button><button type="button" onClick={()=>setAllocatingKey("")} className="rounded-md border px-4 py-2 text-sm">Cancel</button></div>
