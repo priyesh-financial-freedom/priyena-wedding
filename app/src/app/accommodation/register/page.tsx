@@ -1,0 +1,148 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { formatDate } from "@/lib/dateUtils";
+
+type Hotel = { id: string; hotel_name: string };
+type RoomType = { id: string; hotel_id: string; room_type: string; room_number_start: number | null; room_number_end: number | null };
+type Family = { id: string; family_name: string; guest_count: number; room_required: boolean };
+type Guest = { id: string; full_name: string; room_required: boolean };
+type Allocation = { id: string; guest_family_id: string | null; guest_id: string | null; hotel_id: string; check_in_date: string; check_out_date: string; status: string };
+type Room = { id: string; allocation_id: string; room_type_id: string; room_number: string | null };
+type Occupant = { allocation_room_id: string; guest_family_id: string | null; guest_id: string | null; persons_allocated: number };
+type Row = { key: string; kind: "family" | "guest"; id: string; name: string; persons: number; roomRequired: boolean; allocation?: Allocation; room?: Room; hotelName: string; roomType: string };
+
+export default function RoomAllocationRegisterPage() {
+  const [hotels, setHotels] = useState<Hotel[]>([]);
+  const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [hotelFilter, setHotelFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function loadData() {
+    setLoading(true);
+    setError("");
+    const wedding = await supabase.from("weddings").select("id").eq("name", "Priyena Wedding").single();
+    if (wedding.error || !wedding.data) { setError("Could not load wedding details."); setLoading(false); return; }
+    const [h, rt, f, g, a] = await Promise.all([
+      supabase.from("accommodation_hotels").select("id,hotel_name").eq("wedding_id", wedding.data.id).order("hotel_name"),
+      supabase.from("accommodation_room_types").select("id,hotel_id,room_type,room_number_start,room_number_end").order("room_type"),
+      supabase.from("guest_families").select("id,family_name,guest_count,room_required").eq("wedding_id", wedding.data.id).order("family_name"),
+      supabase.from("guests").select("id,full_name,room_required").eq("wedding_id", wedding.data.id).is("guest_family_id", null).order("full_name"),
+      supabase.from("accommodation_allocations").select("id,guest_family_id,guest_id,hotel_id,check_in_date,check_out_date,status").eq("wedding_id", wedding.data.id).neq("status","cancelled"),
+    ]);
+    if (h.error || rt.error || f.error || g.error || a.error) { setError(h.error?.message || rt.error?.message || f.error?.message || g.error?.message || a.error?.message || "Could not load register."); setLoading(false); return; }
+    const hotelsData = h.data || [], typesData = rt.data || [], families = f.data || [], guests = g.data || [], allocations = a.data || [];
+    const allocIds = allocations.map(x => x.id);
+    let rooms: Room[] = [], occupants: Occupant[] = [];
+    if (allocIds.length) {
+      const rr = await supabase.from("accommodation_allocation_rooms").select("id,allocation_id,room_type_id,room_number").in("allocation_id", allocIds);
+      if (rr.error) { setError(rr.error.message); setLoading(false); return; }
+      rooms = rr.data || [];
+      if (rooms.length) {
+        const oo = await supabase.from("accommodation_room_occupants").select("allocation_room_id,guest_family_id,guest_id,persons_allocated").in("allocation_room_id", rooms.map(x=>x.id));
+        if (oo.error) { setError(oo.error.message); setLoading(false); return; }
+        occupants = oo.data || [];
+      }
+    }
+    const built: Row[] = [];
+    for (const family of families) {
+      const allocation = allocations.find(x => x.guest_family_id === family.id);
+      const room = allocation ? rooms.find(x => x.allocation_id === allocation.id) : undefined;
+      const occ = room ? occupants.filter(x => x.allocation_room_id === room.id) : [];
+      const type = room ? typesData.find(x => x.id === room.room_type_id) : undefined;
+      built.push({ key: "family:"+family.id, kind:"family", id:family.id, name:family.family_name, persons:family.guest_count, roomRequired:family.room_required, allocation, room, hotelName:allocation ? hotelsData.find(x=>x.id===allocation.hotel_id)?.hotel_name || "" : "", roomType:type?.room_type || "" });
+      // Preserve a single row per family; shared individual occupants are shown as their own rows below.
+      void occ;
+    }
+    for (const guest of guests) {
+      const allocation = allocations.find(x => x.guest_id === guest.id);
+      const room = allocation ? rooms.find(x => x.allocation_id === allocation.id) : undefined;
+      const type = room ? typesData.find(x => x.id === room.room_type_id) : undefined;
+      const occ = room ? occupants.find(x => x.allocation_room_id === room.id && x.guest_id === guest.id) : undefined;
+      built.push({ key:"guest:"+guest.id, kind:"guest", id:guest.id, name:guest.full_name, persons:occ?.persons_allocated || 1, roomRequired:guest.room_required, allocation, room, hotelName:allocation ? hotelsData.find(x=>x.id===allocation.hotel_id)?.hotel_name || "" : "", roomType:type?.room_type || "" });
+    }
+    setHotels(hotelsData); setRoomTypes(typesData); setRows(built); setLoading(false);
+  }
+
+  useEffect(() => { void loadData(); }, []);
+
+  async function changeRoom(row: Row, roomNumber: string) {
+    if (!row.room || !row.allocation) return;
+    setError(""); setNotice("");
+    const roomType = roomTypes.find(x => x.id === row.room?.room_type_id);
+    const used = rows.some(other => other.key !== row.key && other.room?.room_type_id === row.room?.room_type_id && other.room.room_number === roomNumber);
+    if (used) { setError("That room number is already allocated. Please select another room."); return; }
+    if (roomType?.room_number_start != null && roomType.room_number_end != null) {
+      const n = Number(roomNumber);
+      if (!Number.isInteger(n) || n < roomType.room_number_start || n > roomType.room_number_end) { setError("Select a room within the configured room-number range."); return; }
+    }
+    setSavingId(row.key);
+    const result = await supabase.from("accommodation_allocation_rooms").update({ room_number: roomNumber }).eq("id", row.room.id);
+    if (result.error) setError(result.error.message);
+    else { setNotice("Room number updated."); await loadData(); }
+    setSavingId("");
+  }
+
+  const visible = useMemo(() => rows.filter(row => {
+    if (hotelFilter !== "all" && row.allocation?.hotel_id !== hotelFilter) return false;
+    if (filter === "allocated" && !row.room) return false;
+    if (filter === "not-allocated" && (!row.roomRequired || row.room)) return false;
+    if (filter === "not-required" && row.roomRequired) return false;
+    const term = search.trim().toLowerCase();
+    return !term || row.name.toLowerCase().includes(term) || row.hotelName.toLowerCase().includes(term) || (row.room?.room_number || "").includes(term);
+  }), [rows, hotelFilter, filter, search]);
+
+  function roomOptions(row: Row) {
+    const type = roomTypes.find(x => x.id === row.room?.room_type_id);
+    if (!type || type.room_number_start == null || type.room_number_end == null) return [];
+    const occupied = new Set(rows.filter(x => x.key !== row.key && x.room?.room_type_id === type.id).map(x=>x.room?.room_number));
+    return Array.from({length:type.room_number_end-type.room_number_start+1},(_,i)=>String(type.room_number_start!+i)).filter(n=>!occupied.has(n) || n===row.room?.room_number);
+  }
+
+  return <main className="min-h-screen bg-slate-50 px-4 py-6 md:px-8">
+    <div className="mx-auto max-w-7xl">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-2xl font-bold text-slate-900">Room Allocation Register</h1><p className="mt-1 text-sm text-slate-500">Excel-style guest and family accommodation register</p></div>
+        <div className="flex gap-2"><Link href="/accommodation" className="rounded-lg border bg-white px-4 py-2 text-sm font-medium">Accommodation</Link><Link href="/accommodation/allocations" className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Manage Allocations</Link></div>
+      </div>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">Visible entries</p><p className="text-2xl font-bold">{visible.length}</p></div>
+        <div className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">Rooms allocated</p><p className="text-2xl font-bold text-emerald-700">{visible.filter(x=>x.room).length}</p></div>
+        <div className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">Room required, not allocated</p><p className="text-2xl font-bold text-amber-700">{visible.filter(x=>x.roomRequired&&!x.room).length}</p></div>
+      </div>
+      <div className="mb-4 grid gap-3 rounded-xl border bg-white p-4 md:grid-cols-3">
+        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search guest or family..." className="rounded-lg border px-3 py-2 text-sm" />
+        <select value={hotelFilter} onChange={e=>setHotelFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm"><option value="all">All hotels</option>{hotels.map(h=><option key={h.id} value={h.id}>{h.hotel_name}</option>)}</select>
+        <select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border px-3 py-2 text-sm"><option value="all">All entries</option><option value="allocated">Room allocated</option><option value="not-allocated">Room not allocated</option><option value="not-required">Room not required</option></select>
+      </div>
+      {error && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {notice && <p className="mb-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p>}
+      {loading ? <div className="rounded-xl bg-white p-8 text-center text-slate-500">Loading register...</div> : <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
+        <table className="w-full min-w-[1050px] border-collapse text-left text-sm">
+          <thead className="sticky top-0 bg-slate-100 text-xs uppercase tracking-wide text-slate-600"><tr>{["Guest / Family","Persons","Room Required","Hotel","Room Type","Room Number","Check-in","Check-out","Allocation"].map(x=><th key={x} className="border-b px-3 py-3">{x}</th>)}</tr></thead>
+          <tbody>{visible.map(row=><tr key={row.key} className="hover:bg-blue-50/40">
+            <td className="border-b px-3 py-3 font-semibold text-slate-900">{row.name}<span className="mt-1 block text-xs font-normal text-slate-500">{row.kind==="family"?"Family":"Individual guest"}</span></td>
+            <td className="border-b px-3 py-3">{row.persons}</td>
+            <td className="border-b px-3 py-3">{row.roomRequired?"Yes":"No"}</td>
+            <td className="border-b px-3 py-3">{row.hotelName || "—"}</td>
+            <td className="border-b px-3 py-3">{row.roomType || "—"}</td>
+            <td className="border-b px-3 py-3">{row.room ? <select aria-label={"Room number for "+row.name} value={row.room.room_number || ""} disabled={savingId===row.key} onChange={e=>void changeRoom(row,e.target.value)} className="min-w-24 rounded-md border border-blue-200 bg-white px-2 py-1.5 font-semibold text-blue-700"><option value="">Not set</option>{roomOptions(row).map(n=><option key={n} value={n}>Room {n}</option>)}</select> : row.roomRequired ? <Link href="/accommodation/allocations" className="text-blue-700 underline">Allocate room</Link> : <span className="text-slate-400">Not required</span>}</td>
+            <td className="border-b px-3 py-3">{row.allocation ? formatDate(row.allocation.check_in_date) : "—"}</td>
+            <td className="border-b px-3 py-3">{row.allocation ? formatDate(row.allocation.check_out_date) : "—"}</td>
+            <td className="border-b px-3 py-3"><span className={row.room?"rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700":"rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700"}>{row.room?"Allocated":row.roomRequired?"Pending":"Not required"}</span></td>
+          </tr>)}</tbody>
+        </table>
+        {!visible.length && <p className="p-8 text-center text-sm text-slate-500">No matching entries.</p>}
+      </div>}
+      <p className="mt-3 text-xs text-slate-500">Room-number dropdowns update the existing allocation immediately. Room numbers already in use within the same room type are excluded.</p>
+    </div>
+  </main>;
+}
