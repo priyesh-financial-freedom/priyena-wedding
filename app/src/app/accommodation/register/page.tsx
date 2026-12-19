@@ -78,7 +78,7 @@ export default function RoomAllocationRegisterPage() {
     if (!row.room || !row.allocation) return;
     setError(""); setNotice("");
     const roomType = roomTypes.find(x => x.id === row.room?.room_type_id);
-    const used = rows.some(other => other.key !== row.key && other.room?.room_type_id === row.room?.room_type_id && other.room.room_number === roomNumber);
+    const used = rows.some(other => other.key !== row.key && other.room?.room_type_id === row.room?.room_type_id && other.room?.room_number === roomNumber);
     if (used) { setError("That room number is already allocated. Please select another room."); return; }
     if (roomType?.room_number_start != null && roomType.room_number_end != null) {
       const n = Number(roomNumber);
