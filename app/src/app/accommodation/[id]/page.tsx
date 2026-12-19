@@ -36,6 +36,8 @@ type RoomForm = {
   occupancyCapacity: string;
   ratePerNight: string;
   notes: string;
+  roomNumberStart: string;
+  roomNumberEnd: string;
 };
 
 const emptyRoomForm: RoomForm = {
@@ -44,6 +46,8 @@ const emptyRoomForm: RoomForm = {
   occupancyCapacity: "2",
   ratePerNight: "0",
   notes: "",
+  roomNumberStart: "",
+  roomNumberEnd: "",
 };
 
 export default function ManageHotelPage() {
@@ -233,6 +237,8 @@ export default function ManageHotelPage() {
       occupancyCapacity: String(room.occupancy_capacity),
       ratePerNight: String(room.rate_per_night),
       notes: room.notes ?? "",
+      roomNumberStart: room.room_number_start == null ? "" : String(room.room_number_start),
+      roomNumberEnd: room.room_number_end == null ? "" : String(room.room_number_end),
     });
     setRoomError("");
     setShowRoomForm(true);
@@ -244,6 +250,8 @@ export default function ManageHotelPage() {
     const numberOfRooms = Number(roomForm.numberOfRooms);
     const occupancyCapacity = Number(roomForm.occupancyCapacity);
     const ratePerNight = Number(roomForm.ratePerNight);
+    const roomNumberStart = roomForm.roomNumberStart.trim() === "" ? null : Number(roomForm.roomNumberStart);
+    const roomNumberEnd = roomForm.roomNumberEnd.trim() === "" ? null : Number(roomForm.roomNumberEnd);
 
     if (!roomForm.roomType.trim()) {
       setRoomError("Please enter the room type.");
@@ -260,9 +268,63 @@ export default function ManageHotelPage() {
       return;
     }
 
+    if ((roomNumberStart == null) !== (roomNumberEnd == null)) {
+      setRoomError("Enter both the first and last room numbers, or leave both blank.");
+      return;
+    }
+
+    if (roomNumberStart != null && (!Number.isInteger(roomNumberStart) || !Number.isInteger(roomNumberEnd) || roomNumberStart < 0 || roomNumberEnd! < roomNumberStart)) {
+      setRoomError("Enter a valid room number range. The last number must be equal to or greater than the first.");
+      return;
+    }
+
+    if (roomNumberStart != null && roomNumberEnd != null && roomNumberEnd - roomNumberStart + 1 !== numberOfRooms) {
+      setRoomError("The room count must match the inclusive room-number range.");
+      return;
+    }
+
     if (!Number.isFinite(ratePerNight) || ratePerNight < 0) {
       setRoomError("Rate per night must be 0 or greater.");
       return;
+    }
+
+    if (editingRoom) {
+      const { data: existingRooms, error: existingRoomsError } = await supabase
+        .from("accommodation_allocation_rooms")
+        .select("room_number, allocation_id")
+        .eq("room_type_id", editingRoom.id);
+      if (existingRoomsError) {
+        setRoomError("Could not verify existing allocations. Please try again.");
+        return;
+      }
+      const { data: activeAllocations, error: activeAllocationsError } = await supabase
+        .from("accommodation_allocations")
+        .select("id")
+        .eq("hotel_id", hotelId)
+        .neq("status", "cancelled");
+      if (activeAllocationsError) {
+        setRoomError("Could not verify existing allocations. Please try again.");
+        return;
+      }
+      const activeIds = new Set((activeAllocations ?? []).map((item) => item.id));
+      const occupiedNumbers = (existingRooms ?? [])
+        .filter((item) => activeIds.has(item.allocation_id) && item.room_number)
+        .map((item) => item.room_number as string);
+      const allocatedRoomCount = new Set(occupiedNumbers).size;
+      if (numberOfRooms < allocatedRoomCount) {
+        setRoomError(`At least ${allocatedRoomCount} rooms are already allocated. Increase the room count or cancel allocations before reducing it.`);
+        return;
+      }
+      if (roomNumberStart != null && roomNumberEnd != null) {
+        const outsideRange = occupiedNumbers.find((value) => {
+          const numeric = Number(value);
+          return !Number.isInteger(numeric) || numeric < roomNumberStart || numeric > roomNumberEnd;
+        });
+        if (outsideRange) {
+          setRoomError(`Room ${outsideRange} is already allocated. The new range must include all allocated room numbers, or those allocations must be changed first.`);
+          return;
+        }
+      }
     }
 
     setSavingRoom(true);
@@ -273,6 +335,8 @@ export default function ManageHotelPage() {
       number_of_rooms: numberOfRooms,
       occupancy_capacity: occupancyCapacity,
       rate_per_night: ratePerNight,
+      room_number_start: roomNumberStart,
+      room_number_end: roomNumberEnd,
       notes: roomForm.notes.trim() || null,
     };
 
@@ -714,6 +778,37 @@ export default function ManageHotelPage() {
                       }
                       className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
                     />
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                  <h3 className="text-sm font-semibold text-slate-800">Room Number Range</h3>
+                  <p className="mt-1 text-xs text-slate-500">Set the first and last room numbers. The room count will be checked against this range.</p>
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-2 block text-sm font-medium text-slate-700">First Room Number</label>
+                      <input type="number" step="1" value={roomForm.roomNumberStart}
+                        onChange={(event) => setRoomForm((current) => {
+                          const start = event.target.value;
+                          const count = Number(current.numberOfRooms);
+                          const end = start !== "" && Number.isInteger(count) && count > 0 ? String(Number(start) + count - 1) : "";
+                          return { ...current, roomNumberStart: start, roomNumberEnd: end };
+                        })}
+                        placeholder="e.g. 101"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100" />
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-medium text-slate-700">Last Room Number</label>
+                      <input type="number" step="1" value={roomForm.roomNumberEnd}
+                        onChange={(event) => setRoomForm((current) => {
+                          const end = event.target.value;
+                          const start = Number(current.roomNumberStart);
+                          const count = end !== "" && current.roomNumberStart !== "" && Number(end) >= start ? String(Number(end) - start + 1) : current.numberOfRooms;
+                          return { ...current, roomNumberEnd: end, numberOfRooms: count };
+                        })}
+                        placeholder="e.g. 125"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100" />
+                    </div>
                   </div>
                 </div>
 
