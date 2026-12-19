@@ -11,7 +11,7 @@ type Family = { id: string; family_name: string; guest_count: number; room_requi
 type Guest = { id: string; full_name: string; room_required: boolean };
 type Allocation = { id: string; guest_family_id: string | null; guest_id: string | null; hotel_id: string; check_in_date: string; check_out_date: string; status: string };
 type Room = { id: string; allocation_id: string; room_type_id: string; room_number: string | null };
-type Occupant = { allocation_room_id: string; guest_family_id: string | null; guest_id: string | null; persons_allocated: number };
+type Occupant = { id: string; allocation_room_id: string; guest_family_id: string | null; guest_id: string | null; persons_allocated: number };
 type Row = { key: string; kind: "family" | "guest"; id: string; name: string; persons: number; roomRequired: boolean; allocation?: Allocation; room?: Room; hotelName: string; roomType: string };
 
 export default function RoomAllocationRegisterPage() {
@@ -47,7 +47,7 @@ export default function RoomAllocationRegisterPage() {
       if (rr.error) { setError(rr.error.message); setLoading(false); return; }
       rooms = rr.data || [];
       if (rooms.length) {
-        const oo = await supabase.from("accommodation_room_occupants").select("allocation_room_id,guest_family_id,guest_id,persons_allocated").in("allocation_room_id", rooms.map(x=>x.id));
+        const oo = await supabase.from("accommodation_room_occupants").select("id,allocation_room_id,guest_family_id,guest_id,persons_allocated").in("allocation_room_id", rooms.map(x=>x.id));
         if (oo.error) { setError(oo.error.message); setLoading(false); return; }
         occupants = oo.data || [];
       }
@@ -88,6 +88,54 @@ export default function RoomAllocationRegisterPage() {
     const result = await supabase.from("accommodation_allocation_rooms").update({ room_number: roomNumber }).eq("id", row.room.id);
     if (result.error) setError(result.error.message);
     else { setNotice("Room number updated."); await loadData(); }
+    setSavingId("");
+  }
+
+  async function cancelRoom(row: Row) {
+    if (!row.room || !row.allocation) return;
+    const target = row.kind === "family" ? "this family" : "this guest";
+    if (!window.confirm(`Cancel the room allocation for ${target} “${row.name}”? This will remove only this occupant. Other occupants sharing the room will remain allocated.`)) return;
+    setError(""); setNotice(""); setSavingId(row.key);
+    const roomOccupants = rows
+      .filter(item => item.room?.id === row.room?.id)
+      .map(item => item.key);
+    void roomOccupants;
+    const { data: occupant, error: findError } = await supabase
+      .from("accommodation_room_occupants")
+      .select("id,persons_allocated")
+      .eq("allocation_room_id", row.room.id)
+      .match(row.kind === "family" ? { guest_family_id: row.id } : { guest_id: row.id })
+      .maybeSingle();
+    if (findError || !occupant) {
+      setError(findError?.message || "Could not find this guest in the allocated room.");
+      setSavingId(""); return;
+    }
+    const { error: deleteError } = await supabase
+      .from("accommodation_room_occupants")
+      .delete()
+      .eq("id", occupant.id);
+    if (deleteError) { setError(deleteError.message); setSavingId(""); return; }
+    const { data: remaining, error: remainingError } = await supabase
+      .from("accommodation_room_occupants")
+      .select("persons_allocated")
+      .eq("allocation_room_id", row.room.id);
+    if (remainingError) { setError(remainingError.message); setSavingId(""); return; }
+    const remainingPersons = (remaining || []).reduce((sum, item) => sum + Number(item.persons_allocated || 0), 0);
+    if (remainingPersons === 0) {
+      const { error: cancelError } = await supabase
+        .from("accommodation_allocations")
+        .update({ status: "cancelled" })
+        .eq("id", row.allocation.id);
+      if (cancelError) { setError(cancelError.message); setSavingId(""); return; }
+    } else {
+      const { error: roomUpdateError } = await supabase
+        .from("accommodation_allocation_rooms")
+        .update({ persons_allocated: remainingPersons })
+        .eq("id", row.room.id);
+      if (roomUpdateError) { setError(roomUpdateError.message); setSavingId(""); return; }
+    }
+    setNotice(`Room allocation cancelled for ${row.name}. ${remainingPersons > 0 ? "Other occupants remain allocated." : "The room is now released."}`);
+    await loadData();
     setSavingId("");
   }
 
@@ -137,7 +185,7 @@ export default function RoomAllocationRegisterPage() {
             <td className="border-b px-3 py-3">{row.room ? <select aria-label={"Room number for "+row.name} value={row.room.room_number || ""} disabled={savingId===row.key} onChange={e=>void changeRoom(row,e.target.value)} className="min-w-24 rounded-md border border-blue-200 bg-white px-2 py-1.5 font-semibold text-blue-700"><option value="">Not set</option>{roomOptions(row).map(n=><option key={n} value={n}>Room {n}</option>)}</select> : row.roomRequired ? <Link href="/accommodation/allocations" className="text-blue-700 underline">Allocate room</Link> : <span className="text-slate-400">Not required</span>}</td>
             <td className="border-b px-3 py-3">{row.allocation ? formatDate(row.allocation.check_in_date) : "—"}</td>
             <td className="border-b px-3 py-3">{row.allocation ? formatDate(row.allocation.check_out_date) : "—"}</td>
-            <td className="border-b px-3 py-3"><span className={row.room?"rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700":"rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700"}>{row.room?"Allocated":row.roomRequired?"Pending":"Not required"}</span></td>
+            <td className="border-b px-3 py-3"><div className="flex flex-col items-start gap-2"><span className={row.room?"rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700":"rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700"}>{row.room?"Allocated":row.roomRequired?"Pending":"Not required"}</span>{row.room && <button type="button" onClick={() => void cancelRoom(row)} disabled={savingId===row.key} className="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">{savingId===row.key?"Cancelling...":"Cancel Room"}</button>}</div></td>
           </tr>)}</tbody>
         </table>
         {!visible.length && <p className="p-8 text-center text-sm text-slate-500">No matching entries.</p>}
