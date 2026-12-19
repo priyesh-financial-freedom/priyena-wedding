@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import DateInput from "@/components/DateInput";
 import { formatDate } from "@/lib/dateUtils";
@@ -31,6 +31,7 @@ export default function ExpensesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [showExpenseForm, setShowExpenseForm] = useState(false);
+  const expenseFormRef = useRef<HTMLElement | null>(null);
   const [activeExpenseTab, setActiveExpenseTab] = useState<"pending" | "done">("pending");
   const [editingId, setEditingId] = useState("");
   const [paymentFor, setPaymentFor] = useState("");
@@ -77,6 +78,12 @@ export default function ExpensesPage() {
   }
 
   useEffect(() => { void loadData(); }, []);
+
+  useEffect(() => {
+    if (showExpenseForm && editingId) {
+      expenseFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [showExpenseForm, editingId]);
 
   const paidByExpense = useMemo(() => {
     const totals = new Map<string, number>();
@@ -188,7 +195,7 @@ export default function ExpensesPage() {
 
         {error && <div className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
-        {showExpenseForm && <section className="mb-6 rounded-2xl border border-[#eadfd5] bg-white p-5 shadow-sm">
+        {showExpenseForm && <section ref={expenseFormRef} className="mb-6 scroll-mt-24 rounded-2xl border border-[#eadfd5] bg-white p-5 shadow-sm">
           <h2 className="font-semibold text-slate-900">{editingId ? "Edit Expense" : "Add Expense to be Done"}</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <input className={field} placeholder="Expense description" value={description} onChange={e=>setDescription(e.target.value)} />
@@ -283,7 +290,7 @@ function ExpenseGroup({ title, subtitle, items, paidByExpense, categories, payme
               {e.notes&&<p className="mt-1 text-xs text-slate-500">{e.notes}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-4 text-sm sm:justify-end"><span>Estimate <strong>{money(Number(e.budget_amount))}</strong></span><span>Paid <strong>{money(paid)}</strong></span><span className={balance>0?"font-semibold text-[#9a6635]":"font-semibold text-green-700"}>{balance>0?"Balance "+money(balance):"Fully paid"}</span>
-              <button onClick={()=>onEdit(e)} className="font-medium text-slate-600 underline">Edit</button>
+              <button type="button" onClick={()=>onEdit(e)} className="font-medium text-slate-600 underline">Edit</button>
               {balance>0&&<button onClick={()=>onPay(e.id)} className="rounded-lg bg-[#7f2935] px-3 py-2 text-xs font-semibold text-white">Add Payment</button>}</div>
           </div>
           {history.length>0&&<div className="mt-3 rounded-lg bg-slate-50 px-3 py-2"><p className="mb-1 text-xs font-semibold text-slate-500">Payment history</p>{history.map(p=><div key={p.id} className="flex justify-between gap-3 py-1 text-xs text-slate-600"><span>{p.payment_date?formatDate(p.payment_date):"Date not recorded"} · {p.notes||p.paid_by||"Payment"}</span><strong>{money(Number(p.payment_amount))}</strong></div>)}</div>}
