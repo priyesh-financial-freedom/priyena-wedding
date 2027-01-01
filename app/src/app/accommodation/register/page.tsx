@@ -204,13 +204,10 @@ export default function RoomAllocationRegisterPage() {
   }
 
   const visible = useMemo(() => rows.filter(row => {
-    if (!row.roomRequired) return false;
+    if (!row.roomRequired || row.confirmedCount <= 0) return false;
     if (hotelFilter !== "all" && row.allocation?.hotel_id !== hotelFilter) return false;
     if (filter === "allocated" && !row.room) return false;
     if (filter === "room-not-allocated" && (!row.roomRequired || row.room)) return false;
-    if (filter === "confirmed" && row.confirmedCount <= 0) return false;
-    if (filter === "pending" && row.pendingCount <= 0) return false;
-    if (filter === "declined" && row.declinedCount <= 0) return false;
     const ownerName = familyMembers.find(member => member.id === row.ownerId)?.name || "Unassigned";
     if (filter === "priyesh" && ownerName !== "Priyesh") return false;
     if (filter === "shobhana" && ownerName !== "Shobhana") return false;
@@ -231,13 +228,13 @@ export default function RoomAllocationRegisterPage() {
   return <main className="min-h-screen bg-slate-50 px-4 py-6 md:px-8">
     <div className="mx-auto max-w-7xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-bold text-slate-900">Room Allocation Register</h1><p className="mt-1 text-sm text-slate-500">Only guests marked as requiring a room are shown.</p></div>
+        <div><h1 className="text-2xl font-bold text-slate-900">Room Allocation Register</h1><p className="mt-1 text-sm text-slate-500">Confirmed guests requiring accommodation.</p></div>
         <div className="flex flex-wrap gap-2"><Link href="/guests" className="rounded-lg border bg-white px-4 py-2 text-sm font-medium">Guest Directory</Link><Link href="/accommodation" className="rounded-lg border bg-white px-4 py-2 text-sm font-medium">Accommodation</Link><Link href="/accommodation/allocations" className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Manage Allocations</Link></div>
       </div>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">Room requirements</p><p className="text-2xl font-bold">{visible.length}</p></div>
-        <div className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">Allocated guest entries</p><p className="text-2xl font-bold text-emerald-700">{visible.filter(x=>x.room).length}</p></div>
-        <div className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">Room required, not allocated</p><p className="text-2xl font-bold text-amber-700">{visible.filter(x=>x.roomRequired&&!x.room).length}</p></div>
+        <div className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">Confirmed room requirements</p><p className="text-2xl font-bold">{visible.length}</p></div>
+        <div className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">Allocated</p><p className="text-2xl font-bold text-emerald-700">{visible.filter(x=>x.room).length}</p></div>
+        <div className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-500">Pending allocation</p><p className="text-2xl font-bold text-amber-700">{visible.filter(x=>x.roomRequired&&!x.room).length}</p></div>
       </div>
       <div className="mb-4 rounded-xl border bg-white p-4 shadow-sm">
         <div className="mb-3 grid gap-3 md:grid-cols-2">
@@ -248,8 +245,7 @@ export default function RoomAllocationRegisterPage() {
           {[
             ["all","All"],["priyesh","Priyesh"],["shobhana","Shobhana"],["priyena","Priyena"],["shobhit","Shobhit"],
             ["Family","Family"],["Friends","Friends"],["Relatives","Relatives"],["Business Acquaintances","Business"],["Others","Others"],
-            ["confirmed","Confirmed RSVP"],["pending","Pending RSVP"],["declined","Declined RSVP"],
-            ["allocated","Room Allocated"],["room-not-allocated","Room Not Allocated"],
+            ["allocated","Allocated"],["room-not-allocated","Pending Allocation"],
           ].map(([value,label])=><button key={value} type="button" onClick={()=>setFilter(value)} className={`rounded-lg px-3 py-2 text-sm font-medium transition ${filter===value?"bg-slate-900 text-white":"bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{label}</button>)}
         </div>
       </div>
@@ -263,10 +259,10 @@ export default function RoomAllocationRegisterPage() {
             <td className="border-b px-3 py-3">{row.confirmedCount}<span className="block text-xs text-slate-500">{row.persons} invited</span></td>
             <td className="border-b px-3 py-3">{row.hotelName || "—"}</td>
             <td className="border-b px-3 py-3">{row.roomType || "—"}</td>
-            <td className="border-b px-3 py-3">{row.room ? <select aria-label={"Room number for "+row.name} value={row.room.room_number || ""} disabled={savingId===row.key} onChange={e=>void changeRoom(row,e.target.value)} className="min-w-24 rounded-md border border-blue-200 bg-white px-2 py-1.5 font-semibold text-blue-700"><option value="">Not set</option>{roomOptions(row).map(n=><option key={n} value={n}>Room {n}</option>)}</select> : row.confirmedCount > 0 ? <button type="button" onClick={() => openAllocation(row)} className="text-blue-700 underline">Allocate room</button> : <span className="text-slate-400">{row.rsvp==="declined"?"Declined":"Awaiting confirmation"}</span>}</td>
+            <td className="border-b px-3 py-3">{row.room ? <select aria-label={"Room number for "+row.name} value={row.room.room_number || ""} disabled={savingId===row.key} onChange={e=>void changeRoom(row,e.target.value)} className="min-w-24 rounded-md border border-blue-200 bg-white px-2 py-1.5 font-semibold text-blue-700"><option value="">Not set</option>{roomOptions(row).map(n=><option key={n} value={n}>Room {n}</option>)}</select> : <button type="button" onClick={() => openAllocation(row)} className="text-blue-700 underline">Allocate room</button>}</td>
             <td className="border-b px-3 py-3">{row.allocation ? formatDate(row.allocation.check_in_date) : "—"}</td>
             <td className="border-b px-3 py-3">{row.allocation ? formatDate(row.allocation.check_out_date) : "—"}</td>
-            <td className="border-b px-3 py-3"><div className="flex flex-col items-start gap-2"><span className={row.room?"rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700":"rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700"}>{row.room?"Allocated":row.confirmedCount > 0?"Pending allocation":row.rsvp==="declined"?"Declined":"Awaiting RSVP"}</span>{row.room && <button type="button" onClick={() => void cancelRoom(row)} disabled={savingId===row.key} className="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">{savingId===row.key?"Cancelling...":"Cancel Room"}</button>}</div></td>
+            <td className="border-b px-3 py-3"><div className="flex flex-col items-start gap-2"><span className={row.room?"rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700":"rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700"}>{row.room?"Allocated":"Pending Allocation"}</span>{row.room && <button type="button" onClick={() => void cancelRoom(row)} disabled={savingId===row.key} className="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">{savingId===row.key?"Cancelling...":"Cancel Room"}</button>}</div></td>
           </tr>
             {allocatingKey === row.key && <tr className="bg-blue-50/60"><td colSpan={8} className="border-b px-3 py-4"><div className="grid w-full grid-cols-1 items-end gap-2 rounded-xl border border-blue-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-6">
               <div><label className="mb-1 block text-xs font-semibold text-slate-700">1. Select hotel</label><select value={allocationHotelId} onChange={e=>{setAllocationHotelId(e.target.value);setAllocationRoomTypeId("");setAllocationRoomNumber("");const h=hotels.find(x=>String(x.id)===String(e.target.value));setAllocationCheckIn(h?.check_in_date||"2027-01-25");setAllocationCheckOut(h?.check_out_date||"2027-01-26");}} className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"><option value="">Choose a hotel</option>{hotels.map(h=><option key={h.id} value={h.id}>{h.hotel_name}</option>)}</select></div>
