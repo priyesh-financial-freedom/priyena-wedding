@@ -30,11 +30,15 @@ type Family = {
   id: string;
   family_name: string;
   guest_count: number;
+  room_required: boolean;
+  confirmed_count: number;
 };
 
 type Guest = {
   id: string;
   full_name: string;
+  room_required: boolean;
+  rsvp_status: string;
 };
 
 type Allocation = {
@@ -165,13 +169,13 @@ export default function AccommodationAllocationsPage() {
 
       supabase
         .from("guest_families")
-        .select("id, family_name, guest_count")
+        .select("id, family_name, guest_count, room_required, confirmed_count")
         .eq("wedding_id", wedding.id)
         .order("family_name"),
 
       supabase
         .from("guests")
-        .select("id, full_name")
+        .select("id, full_name, room_required, rsvp_status")
         .eq("wedding_id", wedding.id)
         .is("guest_family_id", null)
         .order("full_name"),
@@ -277,11 +281,16 @@ export default function AccommodationAllocationsPage() {
       setError("The selected guest could not be found. Return to the Guest Directory and try again.");
       return;
     }
+    if (family ? !family.room_required || family.confirmed_count <= 0 : !guest?.room_required || guest.rsvp_status !== "confirmed") {
+      setError("Only confirmed guests marked as requiring a room can be allocated accommodation. Update the Guest Directory first.");
+      setOccupants([]);
+      return;
+    }
     setOccupants([{
       key: crypto.randomUUID(),
       type: guestContext.type,
       id: guestContext.id,
-      persons: family ? String(family.guest_count) : "1",
+      persons: family ? String(family.confirmed_count) : "1",
     }]);
   }, [guestContext, loading === false]);
 
@@ -492,15 +501,11 @@ export default function AccommodationAllocationsPage() {
         return;
       }
 
-      if (
-        occupant.type === "family" &&
-        occupant.personsNumber >
-          (families.find((family) => family.id === occupant.id)?.guest_count ||
-            0)
-      ) {
-        setError(
-          "A family cannot have more persons allocated than its registered guest count.",
-        );
+      const family = occupant.type === "family" ? families.find((item) => item.id === occupant.id) : undefined;
+      const guest = occupant.type === "guest" ? guests.find((item) => item.id === occupant.id) : undefined;
+      const eligiblePersons = family?.room_required ? family.confirmed_count : guest?.room_required && guest.rsvp_status === "confirmed" ? 1 : 0;
+      if (eligiblePersons <= 0 || occupant.personsNumber > eligiblePersons) {
+        setError("Allocate accommodation only to confirmed attendees who require a room. The allocation cannot exceed the confirmed RSVP count.");
         return;
       }
     }
@@ -904,7 +909,7 @@ export default function AccommodationAllocationsPage() {
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {partiallyFilledRooms.map((row) => {
                     const alreadyInRoom = row.occupants.some((occupant) => guestContext?.type === "family" ? occupant.guest_family_id === guestContext.id : occupant.guest_id === guestContext?.id);
-                    const requiredPersons = guestContext?.type === "family" ? (families.find((family) => family.id === guestContext.id)?.guest_count || 1) : 1;
+                    const requiredPersons = guestContext?.type === "family" ? (families.find((family) => family.id === guestContext.id)?.confirmed_count || 1) : 1;
                     const canFitSelectedGuest = !alreadyInRoom && row.remaining >= requiredPersons;
                     return (
                       <button key={row.room.id} type="button" disabled={!canFitSelectedGuest} onClick={() => {
@@ -1126,14 +1131,14 @@ export default function AccommodationAllocationsPage() {
                 {occupants.map((occupant, index) => {
                   const availableFamilies = families.filter(
                     (family) =>
-                      !allocatedFamilyIds.has(family.id) ||
-                      family.id === occupant.id,
+                      family.room_required && family.confirmed_count > 0 &&
+                      (!allocatedFamilyIds.has(family.id) || family.id === occupant.id),
                   );
 
                   const availableGuests = guests.filter(
                     (guest) =>
-                      !allocatedGuestIds.has(guest.id) ||
-                      guest.id === occupant.id,
+                      guest.room_required && guest.rsvp_status === "confirmed" &&
+                      (!allocatedGuestIds.has(guest.id) || guest.id === occupant.id),
                   );
 
                   return (
@@ -1186,7 +1191,7 @@ export default function AccommodationAllocationsPage() {
                               updateOccupant(occupant.key, {
                                 id: value,
                                 persons: family
-                                  ? String(family.guest_count)
+                                  ? String(family.confirmed_count)
                                   : "1",
                               });
                             } else {
@@ -1206,7 +1211,7 @@ export default function AccommodationAllocationsPage() {
                           {occupant.type === "family"
                             ? availableFamilies.map((family) => (
                                 <option key={family.id} value={family.id}>
-                                  {family.family_name} — {family.guest_count}{" "}
+                                  {family.family_name} — {family.confirmed_count}{" "}
                                   persons
                                 </option>
                               ))
