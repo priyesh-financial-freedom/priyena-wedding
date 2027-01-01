@@ -38,6 +38,9 @@ export default function ExpensesPage() {
   const paymentFormRef = useRef<HTMLElement | null>(null);
   const paymentSavingRef = useRef(false);
   const [paymentError, setPaymentError] = useState("");
+  const [editingPaymentId, setEditingPaymentId] = useState("");
+  const [deletingPaymentId, setDeletingPaymentId] = useState("");
+  const [paymentNotice, setPaymentNotice] = useState("");
   const [newCategory, setNewCategory] = useState("");
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -89,10 +92,10 @@ export default function ExpensesPage() {
   }, [showExpenseForm, editingId]);
 
   useEffect(() => {
-    if (paymentFor && activeExpenseTab === "pending") {
+    if (paymentFor || editingPaymentId || deletingPaymentId) {
       paymentFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
-  }, [paymentFor, activeExpenseTab]);
+  }, [paymentFor, editingPaymentId, deletingPaymentId, activeExpenseTab]);
 
   const paidByExpense = useMemo(() => {
     const totals = new Map<string, number>();
@@ -145,7 +148,8 @@ export default function ExpensesPage() {
     clearExpenseForm(); await loadData();
   }
   function closePayment() {
-    setPaymentFor(""); setPaymentAmount(""); setPaymentNotes(""); setPaidBy("");
+    setPaymentFor(""); setEditingPaymentId(""); setDeletingPaymentId("");
+    setPaymentAmount(""); setPaymentNotes(""); setPaidBy("");
     setPaymentError("");
   }
   function startPayment(id: string) {
@@ -154,7 +158,7 @@ export default function ExpensesPage() {
       paymentFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       return;
     }
-    setPaymentAmount(""); setPaymentNotes(""); setPaidBy(""); setPaymentError("");
+    closePayment(); setPaymentNotice("");
     setPaymentDate(new Date().toISOString().slice(0, 10));
     setPaymentFor(id);
   }
@@ -193,6 +197,89 @@ export default function ExpensesPage() {
       setSaving(false);
     }
   }
+  function startPaymentEdit(p: Payment) {
+    if (saving || paymentSavingRef.current) return;
+    closePayment(); setPaymentNotice("");
+    setEditingPaymentId(p.id); setPaymentAmount(String(p.payment_amount));
+    setPaymentDate(p.payment_date ?? ""); setPaidBy(p.paid_by ?? "");
+    setPaymentNotes(p.notes ?? "");
+  }
+  function startPaymentDelete(p: Payment) {
+    if (saving || paymentSavingRef.current) return;
+    closePayment(); setPaymentNotice("");
+    setDeletingPaymentId(p.id);
+  }
+  function finishPaymentChange(p: Payment, replacement: Payment | null) {
+    const next = payments.filter(entry => entry.id !== p.id);
+    if (replacement) next.push(replacement);
+    next.sort((a, b) => {
+      if (a.payment_date === null && b.payment_date !== null) return -1;
+      if (a.payment_date !== null && b.payment_date === null) return 1;
+      return (b.payment_date ?? "").localeCompare(a.payment_date ?? "") ||
+        b.created_at.localeCompare(a.created_at);
+    });
+    setPayments(next);
+    const expense = expenses.find(e => e.id === p.budget_item_id);
+    if (expense) {
+      const paid = next.filter(entry => entry.budget_item_id === expense.id)
+        .reduce((sum, entry) => sum + Number(entry.payment_amount || 0), 0);
+      setActiveExpenseTab(paid >= Number(expense.budget_amount) ? "done" : "pending");
+    }
+    closePayment();
+    setPaymentNotice(replacement ? "Payment updated. Expense totals have been recalculated." :
+      "Payment deleted. Expense totals have been recalculated.");
+  }
+  async function savePaymentEdit() {
+    if (saving || paymentSavingRef.current) return;
+    setPaymentError("");
+    const p = payments.find(entry => entry.id === editingPaymentId);
+    const amount = Number(paymentAmount);
+    if (!p || !Number.isFinite(amount) || amount <= 0) {
+      setPaymentError("Enter a valid positive payment amount."); return;
+    }
+    const expense = expenses.find(e => e.id === p.budget_item_id);
+    if (expense && amount > Number(p.payment_amount)) {
+      const otherPaid = (paidByExpense.get(expense.id) ?? 0) - Number(p.payment_amount);
+      if (amount > Math.max(0, Number(expense.budget_amount) - otherPaid)) {
+        setPaymentError("Payment exceeds the outstanding balance. Increase the estimated amount first if required.");
+        return;
+      }
+    }
+    paymentSavingRef.current = true; setSaving(true);
+    try {
+      const result = await supabase.from("budget_payments").update({
+        payment_amount: amount, payment_date: paymentDate || null,
+        paid_by: paidBy || null, notes: paymentNotes.trim() || null,
+      }).eq("id", p.id)
+        .select("id,budget_item_id,category_id,payment_amount,payment_date,notes,paid_by,created_at").single();
+      if (result.error || !result.data) {
+        setPaymentError(result.error?.message || "Payment was not updated. Please refresh and try again."); return;
+      }
+      finishPaymentChange(p, result.data as Payment);
+    } catch {
+      setPaymentError("Could not confirm the update. Refresh the page before retrying.");
+    } finally {
+      paymentSavingRef.current = false; setSaving(false);
+    }
+  }
+  async function confirmPaymentDelete() {
+    if (saving || paymentSavingRef.current) return;
+    setPaymentError("");
+    const p = payments.find(entry => entry.id === deletingPaymentId);
+    if (!p) { setPaymentError("Payment not found. Please refresh the page."); return; }
+    paymentSavingRef.current = true; setSaving(true);
+    try {
+      const result = await supabase.from("budget_payments").delete().eq("id", p.id).select("id").single();
+      if (result.error || result.data?.id !== p.id) {
+        setPaymentError(result.error?.message || "Payment was not deleted. Please refresh and try again."); return;
+      }
+      finishPaymentChange(p, null);
+    } catch {
+      setPaymentError("Could not confirm the deletion. Refresh the page before retrying.");
+    } finally {
+      paymentSavingRef.current = false; setSaving(false);
+    }
+  }
   async function addCategory() {
     if (!newCategory.trim() || !weddingId) return;
     setSaving(true);
@@ -222,6 +309,40 @@ export default function ExpensesPage() {
           <div className="mt-4 flex justify-end gap-2"><button type="button" disabled={saving} onClick={closePayment} className="rounded-xl border px-4 py-2 text-sm">Cancel</button>
             <button type="button" disabled={saving} onClick={addPayment} className="rounded-xl bg-[#7f2935] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : "Save Payment"}</button></div>
         </section> : null;
+
+  function renderPaymentActions(p: Payment) {
+    const editing = editingPaymentId === p.id;
+    const deleting = deletingPaymentId === p.id;
+    return <div className="w-full">
+      <div className="flex flex-wrap justify-end gap-x-4 gap-y-1">
+        <button type="button" disabled={saving} aria-expanded={editing} onClick={() => startPaymentEdit(p)} className="py-1 text-xs font-medium text-[#7f2935] underline disabled:opacity-50">Edit Payment</button>
+        <button type="button" disabled={saving} aria-expanded={deleting} onClick={() => startPaymentDelete(p)} className="py-1 text-xs font-medium text-red-700 underline disabled:opacity-50">Delete Payment</button>
+      </div>
+      {editing && <section ref={paymentFormRef} aria-label="Edit payment" className="mt-2 scroll-mt-24 rounded-xl border border-[#eadfd5] bg-white p-3 text-sm">
+        <h3 className="font-semibold text-slate-900">Edit Payment</h3>
+        {paymentError && <p role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{paymentError}</p>}
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <input className={field} type="number" min="0.01" step="0.01" disabled={saving} aria-label="Payment amount (₹)" placeholder="Payment amount (₹)" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} />
+          <DateInput disabled={saving} value={paymentDate} onChange={e=>setPaymentDate(e.target.value)} className={field} />
+          <select disabled={saving} className={field} aria-label="Paid by" value={paidBy} onChange={e=>setPaidBy(e.target.value)}><option value="">Paid by (optional)</option>{Array.from(new Set(["Priyesh","Shobhna","Priyena","Shobhit", ...(p.paid_by ? [p.paid_by] : [])])).map(n=><option key={n}>{n}</option>)}</select>
+          <input disabled={saving} aria-label="Payment remarks" className={field} placeholder="Payment remarks (optional)" value={paymentNotes} onChange={e=>setPaymentNotes(e.target.value)} />
+        </div>
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <button type="button" disabled={saving} onClick={closePayment} className="rounded-xl border px-4 py-2 text-sm">Cancel</button>
+          <button type="button" disabled={saving} onClick={savePaymentEdit} className="rounded-xl bg-[#7f2935] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving?"Saving…":"Save Changes"}</button>
+        </div>
+      </section>}
+      {deleting && <section ref={paymentFormRef} aria-label="Confirm payment deletion" className="mt-2 scroll-mt-24 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+        <h3 className="font-semibold">Delete this payment?</h3>
+        <p className="mt-1">Payment of {money(Number(p.payment_amount))}{p.payment_date ? " on " + formatDate(p.payment_date) : ""}. This removes only this payment record, not the expense, and cannot be undone.</p>
+        {paymentError && <p role="alert" className="mt-2 text-sm text-red-700">{paymentError}</p>}
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <button type="button" disabled={saving} onClick={closePayment} className="rounded-xl border border-red-200 bg-white px-4 py-2 text-sm">Cancel</button>
+          <button type="button" disabled={saving} onClick={confirmPaymentDelete} className="rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving?"Deleting…":"Confirm Delete"}</button>
+        </div>
+      </section>}
+    </div>;
+  }
 
   return (
     <main className="min-h-screen bg-[#fffaf5] px-4 py-7 text-slate-900 sm:px-6">
@@ -278,6 +399,7 @@ export default function ExpensesPage() {
 
 
 
+        {paymentNotice && <p role="status" className="mb-4 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-800">{paymentNotice}</p>}
         {loading ? <div className="rounded-2xl bg-white p-8 text-sm text-slate-500">Loading expenses…</div> : <>
           <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-[#eadfd5] bg-white p-2 shadow-sm">
             <button type="button" onClick={() => setActiveExpenseTab("pending")}
@@ -292,18 +414,18 @@ export default function ExpensesPage() {
           {activeExpenseTab === "pending" ? (
             <ExpenseGroup title="Expenses To Be Done" subtitle="Add future expenses here. Unpaid and partially paid expenses remain here until fully settled." items={pendingExpenses}
               paidByExpense={paidByExpense} categories={categories} payments={payments}
-              onEdit={startEdit} onPay={startPayment} paymentFor={paymentFor} paymentPanel={paymentPanel} saving={saving} />
+              onEdit={startEdit} onPay={startPayment} paymentFor={paymentFor} paymentPanel={paymentPanel} saving={saving} renderPaymentActions={renderPaymentActions} />
           ) : (
             <>
               <ExpenseGroup title="Expenses Done" subtitle="Fully paid expenses and your existing standalone payment entries." items={doneExpenses}
                 paidByExpense={paidByExpense} categories={categories} payments={payments}
-                onEdit={startEdit} onPay={startPayment} saving={saving} />
+                onEdit={startEdit} onPay={startPayment} saving={saving} renderPaymentActions={renderPaymentActions} />
               {standalonePayments.length > 0 && <section className="mt-6 rounded-2xl border border-[#eadfd5] bg-white p-5 shadow-sm">
             <h2 className="font-semibold">Existing Payments Not Linked to an Expense</h2>
-            <p className="mt-1 text-xs text-slate-500">Retained exactly as recorded; no payment history has been removed.</p>
+            <p className="mt-1 text-xs text-slate-500">Payments recorded without an associated planned expense.</p>
             <div className="mt-3 divide-y">{standalonePayments.map(p=><div key={p.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
               <div><p className="font-medium">{p.notes || "Payment"}</p><p className="text-xs text-slate-500">{p.payment_date ? formatDate(p.payment_date) : "Date not recorded"} · {categories.find(c=>c.id===p.category_id)?.name || "Uncategorised"} · {p.paid_by || "Paid by not recorded"}</p></div>
-              <strong>{money(Number(p.payment_amount))}</strong></div>)}</div>
+              <strong>{money(Number(p.payment_amount))}</strong>{renderPaymentActions(p)}</div>)}</div>
           </section>}
             </>
           )}
@@ -313,10 +435,10 @@ export default function ExpensesPage() {
   );
 }
 
-function ExpenseGroup({ title, subtitle, items, paidByExpense, categories, payments, onEdit, onPay, paymentFor, paymentPanel, saving }: {
+function ExpenseGroup({ title, subtitle, items, paidByExpense, categories, payments, onEdit, onPay, paymentFor, paymentPanel, saving, renderPaymentActions }: {
   title: string; subtitle: string; items: Expense[]; paidByExpense: Map<string,number>;
   categories: Category[]; payments: Payment[]; onEdit: (e:Expense)=>void; onPay: (id:string)=>void;
-  paymentFor?: string; paymentPanel?: ReactNode; saving: boolean;
+  paymentFor?: string; paymentPanel?: ReactNode; saving: boolean; renderPaymentActions: (p: Payment) => ReactNode;
 }) {
   return <section className="mb-6 rounded-2xl border border-[#eadfd5] bg-white shadow-sm">
     <div className="border-b border-[#f0e5dd] px-5 py-4"><h2 className="font-semibold">{title} <span className="ml-1 text-sm font-normal text-slate-400">({items.length})</span></h2><p className="mt-1 text-xs text-slate-500">{subtitle}</p></div>
@@ -334,7 +456,7 @@ function ExpenseGroup({ title, subtitle, items, paidByExpense, categories, payme
               {balance>0&&<button type="button" disabled={saving} aria-expanded={paymentFor===e.id} onClick={()=>onPay(e.id)} className="rounded-lg bg-[#7f2935] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Add Payment</button>}</div>
           </div>
           {paymentFor===e.id && paymentPanel}
-          {history.length>0&&<div className="mt-3 rounded-lg bg-slate-50 px-3 py-2"><p className="mb-1 text-xs font-semibold text-slate-500">Payment history</p>{history.map(p=><div key={p.id} className="flex justify-between gap-3 py-1 text-xs text-slate-600"><span>{p.payment_date?formatDate(p.payment_date):"Date not recorded"} · {p.notes||p.paid_by||"Payment"}</span><strong>{money(Number(p.payment_amount))}</strong></div>)}</div>}
+          {history.length>0&&<div className="mt-3 rounded-lg bg-slate-50 px-3 py-2"><p className="mb-1 text-xs font-semibold text-slate-500">Payment history</p>{history.map(p=><div key={p.id} className="border-t border-slate-200/70 py-2 text-xs text-slate-600"><div className="flex flex-wrap justify-between gap-2"><span>{p.payment_date?formatDate(p.payment_date):"Date not recorded"} · {[p.paid_by, p.notes].filter(Boolean).join(" · ") || "Payment"}</span><strong>{money(Number(p.payment_amount))}</strong></div>{renderPaymentActions(p)}</div>)}</div>}
         </article>;
       })}</div>}
   </section>;
