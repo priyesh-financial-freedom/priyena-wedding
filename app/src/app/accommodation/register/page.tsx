@@ -216,6 +216,21 @@ export default function RoomAllocationRegisterPage() {
     if (["Family","Friends","Relatives","Business Acquaintances","Others"].includes(filter) && row.category !== filter) return false;
     const term = search.trim().toLowerCase();
     return !term || row.name.toLowerCase().includes(term) || ownerName.toLowerCase().includes(term) || row.hotelName.toLowerCase().includes(term) || (row.room?.room_number || "").includes(term);
+  }).sort((a, b) => {
+    // Group allocated entries by physical hotel, room number and room type.
+    // Keep pending allocations together at the end, in name order.
+    if (Boolean(a.room) !== Boolean(b.room)) return a.room ? -1 : 1;
+    if (a.room && b.room) {
+      const hotelOrder = a.hotelName.localeCompare(b.hotelName, undefined, { numeric: true, sensitivity: "base" })
+        || (a.allocation?.hotel_id || "").localeCompare(b.allocation?.hotel_id || "");
+      if (hotelOrder) return hotelOrder;
+      const roomOrder = (a.room.room_number || "").localeCompare(b.room.room_number || "", undefined, { numeric: true, sensitivity: "base" });
+      if (roomOrder) return roomOrder;
+      const typeOrder = a.roomType.localeCompare(b.roomType, undefined, { numeric: true, sensitivity: "base" })
+        || a.room.room_type_id.localeCompare(b.room.room_type_id);
+      if (typeOrder) return typeOrder;
+    }
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) || a.key.localeCompare(b.key);
   }), [rows, hotelFilter, filter, search, familyMembers]);
 
   function roomOptions(row: Row) {
