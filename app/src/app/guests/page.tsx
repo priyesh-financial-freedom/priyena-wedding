@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import AddGuestModal from "./AddGuestModal";
 import EditIndividualGuestModal from "./EditIndividualGuestModal";
@@ -21,6 +21,7 @@ type Family = {
   guest_owner_id: string;
   wedding_id: string;
   room_required: boolean;
+  reminder_required: boolean;
   arrival_mode: string | null;
   arrival_date: string | null;
   arrival_time: string | null;
@@ -45,6 +46,7 @@ type IndividualGuest = {
   wedding_id: string;
   guest_family_id: string | null;
   room_required: boolean;
+  reminder_required: boolean;
   arrival_mode: string | null;
   arrival_date: string | null;
   arrival_time: string | null;
@@ -106,6 +108,9 @@ export default function GuestsPage() {
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const reminderLocks = useRef(new Set<string>());
+  const [savingReminders, setSavingReminders] = useState<Set<string>>(new Set());
+  const [reminderErrors, setReminderErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     async function loadData() {
@@ -350,6 +355,53 @@ export default function GuestsPage() {
     setRefreshGuests((value) => value + 1);
   }
 
+  async function updateReminder(type: "family" | "guest", id: string, checked: boolean) {
+    const key = `${type}:${id}`;
+    if (!weddingId || reminderLocks.current.has(key)) return;
+    reminderLocks.current.add(key);
+    setSavingReminders(current => new Set(current).add(key));
+    setReminderErrors(current => ({ ...current, [key]: "" }));
+    try {
+      const table = type === "family" ? "guest_families" : "guests";
+      const update = supabase.from(table).update({ reminder_required: checked })
+        .eq("id", id).eq("wedding_id", weddingId);
+      const result = await (type === "guest" ? update.is("guest_family_id", null) : update)
+        .select("id,reminder_required").single();
+      if (result.error || result.data?.id !== id || result.data.reminder_required !== checked) {
+        throw new Error(result.error?.message || "Reminder was not saved.");
+      }
+      if (type === "family") {
+        setFamilies(current => current.map(family => family.id === id ? { ...family, reminder_required: checked } : family));
+      } else {
+        setIndividualGuests(current => current.map(guest => guest.id === id ? { ...guest, reminder_required: checked } : guest));
+      }
+    } catch (error) {
+      console.error("Error saving guest reminder:", error);
+      setReminderErrors(current => ({ ...current, [key]: "Could not save. Try again." }));
+    } finally {
+      reminderLocks.current.delete(key);
+      setSavingReminders(current => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+    }
+  }
+
+  function reminderCheckbox(type: "family" | "guest", id: string, name: string, checked: boolean) {
+    const key = `${type}:${id}`;
+    return <div className="ml-auto flex shrink-0 flex-col items-end">
+      <label className="inline-flex cursor-pointer items-center gap-2 py-1 text-xs font-medium text-slate-600">
+        <input type="checkbox" checked={checked === true} disabled={!weddingId || savingReminders.has(key)}
+          onChange={event => void updateReminder(type, id, event.currentTarget.checked)}
+          aria-label={`Reminder required for ${name}`}
+          className="h-4 w-4 cursor-pointer accent-amber-600 disabled:cursor-wait disabled:opacity-50" />
+        <span className={checked ? "text-amber-700" : ""}>Reminder</span>
+      </label>
+      {reminderErrors[key] && <span role="alert" className="max-w-40 text-right text-xs text-red-700">{reminderErrors[key]}</span>}
+    </div>;
+  }
+
   async function deleteIndividualGuest(guest: IndividualGuest) {
     const confirmed = window.confirm(
       `Delete ${guest.full_name}?\n\nThis will permanently remove this individual guest.`,
@@ -399,6 +451,7 @@ export default function GuestsPage() {
 
         let matchesFilter = true;
 
+        if (filter === "reminder-required") matchesFilter = family.reminder_required === true;
         if (filter === "pending") matchesFilter = family.pending_count > 0;
         if (filter === "confirmed") matchesFilter = family.confirmed_count > 0;
         if (filter === "declined") matchesFilter = family.declined_count > 0;
@@ -450,6 +503,7 @@ export default function GuestsPage() {
 
         let matchesFilter = true;
 
+        if (filter === "reminder-required") matchesFilter = guest.reminder_required === true;
         if (filter === "pending") {
           matchesFilter = guest.rsvp_status === "pending";
         }
@@ -486,6 +540,8 @@ export default function GuestsPage() {
   }, [individualGuests, ownerMap, search, filter, allocatedGuestIds]);
 
   const visibleSharedRoomGroups = useMemo(() => {
+    // In reminder mode list only marked invitees, not their unmarked roommates.
+    if (filter === "reminder-required") return [];
     const matchingFamilyIds = new Set(filteredFamilies.map((family) => family.id));
     const matchingGuestIds = new Set(filteredIndividuals.map((guest) => guest.id));
     return sharedRoomGroups.filter((group) =>
@@ -495,7 +551,7 @@ export default function GuestsPage() {
           : matchingGuestIds.has(occupant.id),
       ),
     );
-  }, [sharedRoomGroups, filteredFamilies, filteredIndividuals]);
+  }, [sharedRoomGroups, filteredFamilies, filteredIndividuals, filter]);
 
   const sharedFamilyIds = useMemo(
     () => new Set(visibleSharedRoomGroups.flatMap((group) =>
@@ -578,6 +634,7 @@ export default function GuestsPage() {
         owner: ownerMap.get(family.guest_owner_id) ?? "Unassigned",
         category: family.relationship_category ?? "Others",
         rsvp: family.rsvp_status,
+        reminder: family.reminder_required,
         href: `/guests/${family.id}`,
       } : null;
     }
@@ -588,6 +645,7 @@ export default function GuestsPage() {
       owner: guest.guest_owner_id ? ownerMap.get(guest.guest_owner_id) ?? "Unassigned" : "Unassigned",
       category: guest.relationship_category ?? "Others",
       rsvp: guest.rsvp_status,
+      reminder: guest.reminder_required,
       href: null,
     } : null;
   }
@@ -598,7 +656,7 @@ export default function GuestsPage() {
     const rows: Array<Array<string | number | null>> = [[
       "Guest / Family", "Entry Type", "Persons", "Owner", "Relationship Category",
       "RSVP Status", "Confirmed", "Pending", "Declined", "Arrival Mode", "Arrival Date", "Arrival Time", "Arrival Point", "Arrival Flight/Train No.", "Pickup Required",
-      "Departure Date", "Departure Time", "Departure Point", "Departure Flight/Train No.", "Drop Required", "Room Required", "Room Allocated", "Hotel", "Room Number", "Room Type", "Notes",
+      "Departure Date", "Departure Time", "Departure Point", "Departure Flight/Train No.", "Drop Required", "Room Required", "Room Allocated", "Hotel", "Room Number", "Room Type", "Notes", "Reminder Required",
     ]];
 
     families.forEach((family) => {
@@ -612,7 +670,7 @@ export default function GuestsPage() {
         family.departure_date ?? "", family.departure_time ?? "", family.departure_point ?? "", family.departure_transport_number ?? "", family.drop_required ? "Yes" : "No",
         family.room_required ? "Yes" : "No", allocatedFamilyIds.has(family.id) ? "Yes" : "No",
         room?.hotelName ?? "", room?.roomNumber ?? "", room?.roomType ?? "",
-        family.notes ?? "",
+        family.notes ?? "", family.reminder_required ? "Yes" : "No",
       ]);
     });
 
@@ -630,7 +688,7 @@ export default function GuestsPage() {
         guest.room_required ? "Yes" : "No",
         allocatedGuestIds.has(guest.id) ? "Yes" : "No",
         room?.hotelName ?? "", room?.roomNumber ?? "", room?.roomType ?? "",
-        guest.notes ?? "",
+        guest.notes ?? "", guest.reminder_required ? "Yes" : "No",
       ]);
     });
 
@@ -746,6 +804,7 @@ export default function GuestsPage() {
               ["Others", "Others"],
               ["confirmed", "Confirmed RSVP"],
               ["pending", "Pending RSVP"],
+              ["reminder-required", "Reminder Required"],
               ["declined", "Declined RSVP"],
               ["room-not-allocated", "Room Not Allocated"],
               ["room-not-required", "Room Not Required"],
@@ -826,7 +885,10 @@ export default function GuestsPage() {
                               )}
                             </div>
                           );
-                          return details.href ? <Link key={`${occupant.type}:${occupant.id}`} href={details.href} className="block">{content}</Link> : <div key={`${occupant.type}:${occupant.id}`}>{content}</div>;
+                          return <div key={`${occupant.type}:${occupant.id}`} className="rounded-lg bg-slate-50">
+                            {details.href ? <Link href={details.href} className="block">{content}</Link> : content}
+                            <div className="flex justify-end px-3 pb-2">{reminderCheckbox(occupant.type, occupant.id, details.name, details.reminder)}</div>
+                          </div>;
                         })}
                       </div>
                     </div>
@@ -918,6 +980,7 @@ export default function GuestsPage() {
                             {family.room_required ? "Mark Room Not Required" : "Mark Room Required"}
                           </button>
                         )}
+                        {reminderCheckbox("family", family.id, family.family_name, family.reminder_required)}
                       </div>
                       </div>
                     );
@@ -1054,6 +1117,7 @@ export default function GuestsPage() {
                               {guest.room_required ? "Mark Room Not Required" : "Mark Room Required"}
                             </button>
                           )}
+                          {reminderCheckbox("guest", guest.id, guest.full_name, guest.reminder_required)}
                         </div>
                       </div>
                     );
