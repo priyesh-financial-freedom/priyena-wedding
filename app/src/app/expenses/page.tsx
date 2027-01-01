@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
 import DateInput from "@/components/DateInput";
 import { formatDate } from "@/lib/dateUtils";
@@ -35,6 +35,9 @@ export default function ExpensesPage() {
   const [activeExpenseTab, setActiveExpenseTab] = useState<"pending" | "done">("pending");
   const [editingId, setEditingId] = useState("");
   const [paymentFor, setPaymentFor] = useState("");
+  const paymentFormRef = useRef<HTMLElement | null>(null);
+  const paymentSavingRef = useRef(false);
+  const [paymentError, setPaymentError] = useState("");
   const [newCategory, setNewCategory] = useState("");
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -84,6 +87,12 @@ export default function ExpensesPage() {
       expenseFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [showExpenseForm, editingId]);
+
+  useEffect(() => {
+    if (paymentFor && activeExpenseTab === "pending") {
+      paymentFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [paymentFor, activeExpenseTab]);
 
   const paidByExpense = useMemo(() => {
     const totals = new Map<string, number>();
@@ -135,27 +144,54 @@ export default function ExpensesPage() {
     if (result.error) { setError(result.error.message); return; }
     clearExpenseForm(); await loadData();
   }
+  function closePayment() {
+    setPaymentFor(""); setPaymentAmount(""); setPaymentNotes(""); setPaidBy("");
+    setPaymentError("");
+  }
+  function startPayment(id: string) {
+    if (saving || paymentSavingRef.current) return;
+    if (id === paymentFor) {
+      paymentFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
+    setPaymentAmount(""); setPaymentNotes(""); setPaidBy(""); setPaymentError("");
+    setPaymentDate(new Date().toISOString().slice(0, 10));
+    setPaymentFor(id);
+  }
   async function addPayment() {
-    setError("");
+    if (saving || paymentSavingRef.current) return;
+    setPaymentError("");
     const amount = Number(paymentAmount);
     const expense = expenses.find(e => e.id === paymentFor);
-    if (!expense || !amount || amount <= 0 || !paymentDate) {
-      setError("Enter a valid payment amount and date."); return;
+    if (!expense || !Number.isFinite(amount) || amount <= 0 || !paymentDate) {
+      setPaymentError("Enter a valid payment amount and date."); return;
     }
     const alreadyPaid = paidByExpense.get(expense.id) ?? 0;
     if (amount > Math.max(0, Number(expense.budget_amount) - alreadyPaid)) {
-      setError("Payment exceeds the outstanding balance. Increase the estimated amount first if required."); return;
+      setPaymentError("Payment exceeds the outstanding balance. Increase the estimated amount first if required."); return;
     }
+    paymentSavingRef.current = true;
     setSaving(true);
-    const result = await supabase.from("budget_payments").insert({
-      budget_item_id: expense.id, category_id: expense.category_id,
-      payment_amount: amount, payment_date: paymentDate,
-      paid_by: paidBy || null, notes: paymentNotes.trim() || null,
-    });
-    setSaving(false);
-    if (result.error) { setError(result.error.message); return; }
-    setPaymentFor(""); setPaymentAmount(""); setPaymentNotes(""); setPaidBy("");
-    await loadData();
+    try {
+      const result = await supabase.from("budget_payments").insert({
+        budget_item_id: expense.id, category_id: expense.category_id,
+        payment_amount: amount, payment_date: paymentDate,
+        paid_by: paidBy || null, notes: paymentNotes.trim() || null,
+      });
+      if (result.error) { setPaymentError(result.error.message); return; }
+      closePayment();
+      try {
+        await loadData();
+      } catch {
+        setLoading(false);
+        setError("Payment was recorded, but the list could not be refreshed. Reload the page before making another payment.");
+      }
+    } catch {
+      setPaymentError("Could not confirm the payment. Check the payment history before retrying.");
+    } finally {
+      paymentSavingRef.current = false;
+      setSaving(false);
+    }
   }
   async function addCategory() {
     if (!newCategory.trim() || !weddingId) return;
@@ -172,6 +208,20 @@ export default function ExpensesPage() {
 
   const doneExpenses = expenses.filter(e => Number(e.budget_amount) - (paidByExpense.get(e.id) ?? 0) <= 0);
   const pendingExpenses = expenses.filter(e => Number(e.budget_amount) - (paidByExpense.get(e.id) ?? 0) > 0);
+
+  const paymentPanel = paymentFor ? <section ref={paymentFormRef} aria-label="Record Payment" className="mt-4 scroll-mt-24 rounded-xl border border-[#eadfd5] bg-[#fffaf5] p-4">
+          <h2 className="font-semibold">Record Payment — {expenses.find(e=>e.id===paymentFor)?.description}</h2>
+          <p className="mt-1 text-sm text-slate-500">Outstanding: {money(Math.max(0, Number(expenses.find(e=>e.id===paymentFor)?.budget_amount || 0) - (paidByExpense.get(paymentFor) ?? 0)))}</p>
+          {paymentError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{paymentError}</p>}
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <input className={field} type="number" min="0.01" step="0.01" disabled={saving} aria-label="Payment amount (₹)" placeholder="Payment amount (₹)" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} />
+            <DateInput disabled={saving} value={paymentDate} onChange={e=>setPaymentDate(e.target.value)} className={field} />
+            <select disabled={saving} className={field} value={paidBy} onChange={e=>setPaidBy(e.target.value)}><option value="">Paid by (optional)</option>{["Priyesh","Shobhna","Priyena","Shobhit"].map(n=><option key={n}>{n}</option>)}</select>
+            <input disabled={saving} className={field} placeholder="Payment remarks (optional)" value={paymentNotes} onChange={e=>setPaymentNotes(e.target.value)} />
+          </div>
+          <div className="mt-4 flex justify-end gap-2"><button type="button" disabled={saving} onClick={closePayment} className="rounded-xl border px-4 py-2 text-sm">Cancel</button>
+            <button type="button" disabled={saving} onClick={addPayment} className="rounded-xl bg-[#7f2935] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : "Save Payment"}</button></div>
+        </section> : null;
 
   return (
     <main className="min-h-screen bg-[#fffaf5] px-4 py-7 text-slate-900 sm:px-6">
@@ -226,18 +276,7 @@ export default function ExpensesPage() {
           </table></div>
         </section>
 
-        {paymentFor && <section className="mb-6 rounded-2xl border border-[#eadfd5] bg-white p-5 shadow-sm">
-          <h2 className="font-semibold">Record Payment — {expenses.find(e=>e.id===paymentFor)?.description}</h2>
-          <p className="mt-1 text-sm text-slate-500">Outstanding: {money(Math.max(0, Number(expenses.find(e=>e.id===paymentFor)?.budget_amount || 0) - (paidByExpense.get(paymentFor) ?? 0)))}</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <input className={field} type="number" min="1" placeholder="Payment amount (₹)" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} />
-            <DateInput value={paymentDate} onChange={e=>setPaymentDate(e.target.value)} className={field} />
-            <select className={field} value={paidBy} onChange={e=>setPaidBy(e.target.value)}><option value="">Paid by (optional)</option>{["Priyesh","Shobhna","Priyena","Shobhit"].map(n=><option key={n}>{n}</option>)}</select>
-            <input className={field} placeholder="Payment remarks (optional)" value={paymentNotes} onChange={e=>setPaymentNotes(e.target.value)} />
-          </div>
-          <div className="mt-4 flex justify-end gap-2"><button onClick={()=>setPaymentFor("")} className="rounded-xl border px-4 py-2 text-sm">Cancel</button>
-            <button disabled={saving} onClick={addPayment} className="rounded-xl bg-[#7f2935] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50">Save Payment</button></div>
-        </section>}
+
 
         {loading ? <div className="rounded-2xl bg-white p-8 text-sm text-slate-500">Loading expenses…</div> : <>
           <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-[#eadfd5] bg-white p-2 shadow-sm">
@@ -253,12 +292,12 @@ export default function ExpensesPage() {
           {activeExpenseTab === "pending" ? (
             <ExpenseGroup title="Expenses To Be Done" subtitle="Add future expenses here. Unpaid and partially paid expenses remain here until fully settled." items={pendingExpenses}
               paidByExpense={paidByExpense} categories={categories} payments={payments}
-              onEdit={startEdit} onPay={setPaymentFor} />
+              onEdit={startEdit} onPay={startPayment} paymentFor={paymentFor} paymentPanel={paymentPanel} saving={saving} />
           ) : (
             <>
               <ExpenseGroup title="Expenses Done" subtitle="Fully paid expenses and your existing standalone payment entries." items={doneExpenses}
                 paidByExpense={paidByExpense} categories={categories} payments={payments}
-                onEdit={startEdit} onPay={setPaymentFor} />
+                onEdit={startEdit} onPay={startPayment} saving={saving} />
               {standalonePayments.length > 0 && <section className="mt-6 rounded-2xl border border-[#eadfd5] bg-white p-5 shadow-sm">
             <h2 className="font-semibold">Existing Payments Not Linked to an Expense</h2>
             <p className="mt-1 text-xs text-slate-500">Retained exactly as recorded; no payment history has been removed.</p>
@@ -274,9 +313,10 @@ export default function ExpensesPage() {
   );
 }
 
-function ExpenseGroup({ title, subtitle, items, paidByExpense, categories, payments, onEdit, onPay }: {
+function ExpenseGroup({ title, subtitle, items, paidByExpense, categories, payments, onEdit, onPay, paymentFor, paymentPanel, saving }: {
   title: string; subtitle: string; items: Expense[]; paidByExpense: Map<string,number>;
   categories: Category[]; payments: Payment[]; onEdit: (e:Expense)=>void; onPay: (id:string)=>void;
+  paymentFor?: string; paymentPanel?: ReactNode; saving: boolean;
 }) {
   return <section className="mb-6 rounded-2xl border border-[#eadfd5] bg-white shadow-sm">
     <div className="border-b border-[#f0e5dd] px-5 py-4"><h2 className="font-semibold">{title} <span className="ml-1 text-sm font-normal text-slate-400">({items.length})</span></h2><p className="mt-1 text-xs text-slate-500">{subtitle}</p></div>
@@ -291,8 +331,9 @@ function ExpenseGroup({ title, subtitle, items, paidByExpense, categories, payme
             </div>
             <div className="flex flex-wrap items-center gap-4 text-sm sm:justify-end"><span>Estimate <strong>{money(Number(e.budget_amount))}</strong></span><span>Paid <strong>{money(paid)}</strong></span><span className={balance>0?"font-semibold text-[#9a6635]":"font-semibold text-green-700"}>{balance>0?"Balance "+money(balance):"Fully paid"}</span>
               <button type="button" onClick={()=>onEdit(e)} className="font-medium text-slate-600 underline">Edit</button>
-              {balance>0&&<button onClick={()=>onPay(e.id)} className="rounded-lg bg-[#7f2935] px-3 py-2 text-xs font-semibold text-white">Add Payment</button>}</div>
+              {balance>0&&<button type="button" disabled={saving} aria-expanded={paymentFor===e.id} onClick={()=>onPay(e.id)} className="rounded-lg bg-[#7f2935] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Add Payment</button>}</div>
           </div>
+          {paymentFor===e.id && paymentPanel}
           {history.length>0&&<div className="mt-3 rounded-lg bg-slate-50 px-3 py-2"><p className="mb-1 text-xs font-semibold text-slate-500">Payment history</p>{history.map(p=><div key={p.id} className="flex justify-between gap-3 py-1 text-xs text-slate-600"><span>{p.payment_date?formatDate(p.payment_date):"Date not recorded"} · {p.notes||p.paid_by||"Payment"}</span><strong>{money(Number(p.payment_amount))}</strong></div>)}</div>}
         </article>;
       })}</div>}
