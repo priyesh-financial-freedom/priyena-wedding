@@ -331,6 +331,23 @@ export default function RoomAllocationRegisterPage() {
     const term = search.trim().toLowerCase();
     return !term || [block.hotel.hotel_name,block.type.room_type,block.number || ""].some(value => value.toLowerCase().includes(term));
   });
+  // Group the filtered physical room blocks by the hotel's booked check-in/check-out
+  // dates. This preserves shared room blocks and includes vacant inventory.
+  const bookingBuckets = new Map<string, { checkIn: string | null; checkOut: string | null; blocks: RoomBlock[] }>();
+  for (const block of visibleBlocks) {
+    const checkIn = block.hotel.check_in_date ?? null;
+    const checkOut = block.hotel.check_out_date ?? null;
+    const key = JSON.stringify([checkIn, checkOut]);
+    let bucket = bookingBuckets.get(key);
+    if (!bucket) {
+      bucket = { checkIn, checkOut, blocks: [] };
+      bookingBuckets.set(key, bucket);
+    }
+    bucket.blocks.push(block);
+  }
+  const visibleBookingBuckets = Array.from(bookingBuckets.entries()).sort(([, a], [, b]) =>
+    compareText(a.checkIn ?? "9999-12-31", b.checkIn ?? "9999-12-31") ||
+    compareText(a.checkOut ?? "9999-12-31", b.checkOut ?? "9999-12-31"));
   const vacantCount = roomBlocks.filter(block => !block.records.length).length;
 
   function roomOptions(block: RoomBlock) {
@@ -363,7 +380,7 @@ export default function RoomAllocationRegisterPage() {
   return <main className="min-h-screen bg-slate-50 px-4 py-6 md:px-8">
     <div className="mx-auto max-w-7xl">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-2xl font-bold text-slate-900">Room Allocation Register</h1><p className="mt-1 text-sm text-slate-500">Hotel-wise room inventory and confirmed guest allocations.</p></div>
+        <div><h1 className="text-2xl font-bold text-slate-900">Room Allocation Register</h1><p className="mt-1 text-sm text-slate-500">Room inventory and confirmed guest allocations grouped by booking dates.</p></div>
         <div className="flex flex-wrap gap-2"><Link href="/guests" className="rounded-lg border bg-white px-4 py-2 text-sm font-medium">Guest Directory</Link><Link href="/accommodation" className="rounded-lg border bg-white px-4 py-2 text-sm font-medium">Accommodation</Link><Link href="/accommodation/allocations" className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Manage Allocations</Link></div>
       </div>
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -390,7 +407,37 @@ export default function RoomAllocationRegisterPage() {
       {loading ? <div className="rounded-xl bg-white p-8 text-center text-slate-500">Loading register...</div> : <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
         <table className="w-full min-w-[970px] border-collapse text-left text-sm">
           <thead className="sticky top-0 bg-slate-100 text-xs uppercase tracking-wide text-slate-600"><tr>{["Hotel","Room","Room type","Guest / Family","Confirmed persons","Check-in","Check-out","Allocation"].map(x=><th key={x} className="border-b px-3 py-3">{x}</th>)}</tr></thead>
-          {visibleBlocks.map(block=>{
+          {visibleBookingBuckets.map(([bucketKey, bucket]) => {
+            const occupied = bucket.blocks.filter(block => block.records.length > 0).length;
+            const vacant = bucket.blocks.length - occupied;
+            const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+            const fullDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+            const checkIn = bucket.checkIn ? new Date(bucket.checkIn + "T00:00:00Z") : null;
+            const checkOut = bucket.checkOut ? new Date(bucket.checkOut + "T00:00:00Z") : null;
+            const dateHeading = checkIn && checkOut
+              ? (checkIn.getUTCFullYear() === checkOut.getUTCFullYear()
+                ? dayMonth.format(checkIn) + " – " + fullDate.format(checkOut)
+                : fullDate.format(checkIn) + " – " + fullDate.format(checkOut))
+              : checkIn ? fullDate.format(checkIn) + " – Check-out not set"
+              : checkOut ? "Check-in not set – " + fullDate.format(checkOut)
+              : "Booking dates not set";
+            return <Fragment key={bucketKey}>
+              <tbody>
+                <tr><th colSpan={8} className="border-y-2 border-slate-300 bg-slate-100 px-3 py-3 text-left">
+                  <div className="flex flex-col items-start gap-x-4 gap-y-2 sm:flex-row sm:items-center sm:flex-wrap">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-base font-bold text-slate-900">{dateHeading}</span>
+                      <span className="text-xs font-medium text-slate-500">Check-in / check-out</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
+                      <span className="text-slate-700">{bucket.blocks.length} {bucket.blocks.length === 1 ? "room" : "rooms"}</span>
+                      <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-700">{occupied} occupied</span>
+                      <span className="rounded-full bg-blue-50 px-2 py-1 text-blue-700">{vacant} vacant</span>
+                    </div>
+                  </div>
+                </th></tr>
+              </tbody>
+              {bucket.blocks.map(block=>{
             const vacant = block.records.length===0;
             const rowSpan = Math.max(1,block.guests.length);
             const roomLabel = block.number ? "Room "+block.number : "Not set";
@@ -399,7 +446,7 @@ export default function RoomAllocationRegisterPage() {
                 <td className="px-3 py-3 text-slate-600">{block.hotel.hotel_name}</td>
                 <td className="px-3 py-3 font-semibold text-slate-900">{roomLabel}</td>
                 <td className="px-3 py-3 text-slate-600">{block.type.room_type}<span className="block text-xs text-slate-500">Capacity {block.type.occupancy_capacity}</span></td>
-                <td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td>
+                <td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-600">{block.hotel.check_in_date ? formatDate(block.hotel.check_in_date) : "—"}</td><td className="px-3 py-3 text-slate-600">{block.hotel.check_out_date ? formatDate(block.hotel.check_out_date) : "—"}</td>
                 <td className="px-3 py-3"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">Vacant</span><button type="button" disabled={!eligible.some(guest => !hasStayConflict(guest, block.hotel.check_in_date || "2027-01-25", block.hotel.check_out_date || "2027-01-26")) || !!savingId} onClick={()=>openVacantAllocation(block)} className="rounded-md border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">Allocate Room</button></div></td>
               </tr>
               {allocatingKey === block.key && renderAllocationForm(undefined,block)}
@@ -421,6 +468,8 @@ export default function RoomAllocationRegisterPage() {
                 <td className="px-3 py-2.5"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">Allocated</span><button type="button" onClick={()=>void cancelRoom(row)} disabled={!!savingId} className="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">{savingId===row.key?"Cancelling...":"Cancel Room"}</button></div></td>
               </tr>) : <tr><td className="px-3 py-3">{block.hotel.hotel_name}</td><td className="px-3 py-3 font-semibold">{roomLabel}</td><td className="px-3 py-3">{block.type.room_type}</td><td colSpan={4} className="px-3 py-3 text-sm text-slate-500">Existing allocation — review in Guest Directory</td><td className="px-3 py-3 text-xs text-amber-700">Occupied</td></tr>}
             </tbody>;
+              })}
+            </Fragment>;
           })}
           {visiblePending.length>0 && <tbody>
             <tr><th colSpan={8} className="border-y border-slate-300 bg-amber-50 px-3 py-3 text-sm font-semibold text-amber-800">Pending Allocation · {visiblePending.length} confirmed guest entries</th></tr>
