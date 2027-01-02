@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/lib/dateUtils";
+import { staysOverlap } from "@/lib/accommodationDates";
 
 type Hotel = { id: string; hotel_name: string; check_in_date?: string | null; check_out_date?: string | null };
 type RoomType = { id: string; hotel_id: string; room_type: string; number_of_rooms: number; occupancy_capacity: number; room_number_start: number | null; room_number_end: number | null };
@@ -73,21 +74,29 @@ export default function RoomAllocationRegisterPage() {
       }
     }
     const built: Row[] = [];
+    // Emit one entry per stay, rather than keeping only the first assigned room.
+    function addStays(base: Row) {
+      const matchingRooms = rooms.flatMap(room => {
+        const allocation = allocations.find(item => item.id === room.allocation_id);
+        if (!allocation) return [];
+        const linked = occupants.filter(item => item.allocation_room_id === room.id);
+        const occ = linked.find(item => base.kind === "family" ? item.guest_family_id === base.id : item.guest_id === base.id);
+        const primary = base.kind === "family" ? allocation.guest_family_id === base.id : allocation.guest_id === base.id;
+        if (!occ && !(primary && linked.length === 0)) return [];
+        return [{ room, allocation, persons: occ?.persons_allocated ?? room.persons_allocated }];
+      });
+      if (!matchingRooms.length) { built.push(base); return; }
+      for (const {room, allocation, persons} of matchingRooms) {
+        built.push({ ...base, key: base.key + ":" + room.id, room, allocation, allocatedPersons: persons,
+          hotelName: hotelsData.find(item => item.id === allocation.hotel_id)?.hotel_name || "",
+          roomType: typesData.find(item => item.id === room.room_type_id)?.room_type || "" });
+      }
+    }
     for (const family of families) {
-      const occ = occupants.find(x => x.guest_family_id === family.id);
-      const primaryAllocation = allocations.find(x => x.guest_family_id === family.id);
-      const room = occ ? rooms.find(x => x.id === occ.allocation_room_id) : primaryAllocation ? rooms.find(x => x.allocation_id === primaryAllocation.id && !occupants.some(o => o.allocation_room_id === x.id)) : undefined;
-      const allocation = room ? allocations.find(x => x.id === room.allocation_id) : undefined;
-      const type = room ? typesData.find(x => x.id === room.room_type_id) : undefined;
-      built.push({ key: "family:"+family.id, kind:"family", id:family.id, name:family.family_name, persons:family.guest_count, allocatedPersons:occ?.persons_allocated ?? (room ? family.confirmed_count : 0), roomRequired:family.room_required, allocation, room, hotelName:allocation ? hotelsData.find(x=>x.id===allocation.hotel_id)?.hotel_name || "" : "", roomType:type?.room_type || "", ownerId:family.guest_owner_id, category:family.relationship_category || "Others", rsvp:family.rsvp_status, confirmedCount:Number(family.confirmed_count||0), pendingCount:Number(family.pending_count||0), declinedCount:Number(family.declined_count||0) });
+      addStays({ key: "family:"+family.id, kind:"family", id:family.id, name:family.family_name, persons:family.guest_count, allocatedPersons:0, roomRequired:family.room_required, hotelName:"", roomType:"", ownerId:family.guest_owner_id, category:family.relationship_category || "Others", rsvp:family.rsvp_status, confirmedCount:Number(family.confirmed_count||0), pendingCount:Number(family.pending_count||0), declinedCount:Number(family.declined_count||0) });
     }
     for (const guest of guests) {
-      const occ = occupants.find(x => x.guest_id === guest.id);
-      const primaryAllocation = allocations.find(x => x.guest_id === guest.id);
-      const room = occ ? rooms.find(x => x.id === occ.allocation_room_id) : primaryAllocation ? rooms.find(x => x.allocation_id === primaryAllocation.id && !occupants.some(o => o.allocation_room_id === x.id)) : undefined;
-      const allocation = room ? allocations.find(x => x.id === room.allocation_id) : undefined;
-      const type = room ? typesData.find(x => x.id === room.room_type_id) : undefined;
-      built.push({ key:"guest:"+guest.id, kind:"guest", id:guest.id, name:guest.full_name, persons:1, allocatedPersons:occ?.persons_allocated ?? (room ? 1 : 0), roomRequired:guest.room_required, allocation, room, hotelName:allocation ? hotelsData.find(x=>x.id===allocation.hotel_id)?.hotel_name || "" : "", roomType:type?.room_type || "", ownerId:guest.guest_owner_id, category:guest.relationship_category || "Others", rsvp:guest.rsvp_status, confirmedCount:guest.rsvp_status==="confirmed"?1:0, pendingCount:guest.rsvp_status==="pending"?1:0, declinedCount:guest.rsvp_status==="declined"?1:0 });
+      addStays({ key:"guest:"+guest.id, kind:"guest", id:guest.id, name:guest.full_name, persons:1, allocatedPersons:0, roomRequired:guest.room_required, hotelName:"", roomType:"", ownerId:guest.guest_owner_id, category:guest.relationship_category || "Others", rsvp:guest.rsvp_status, confirmedCount:guest.rsvp_status==="confirmed"?1:0, pendingCount:guest.rsvp_status==="pending"?1:0, declinedCount:guest.rsvp_status==="declined"?1:0 });
     }
     const records: RoomRecord[] = rooms.flatMap(room => {
       const allocation = allocations.find(a => a.id === room.allocation_id);
@@ -125,6 +134,9 @@ export default function RoomAllocationRegisterPage() {
   }
 
   const pendingGuests = useMemo(() => rows.filter(row => row.roomRequired && row.confirmedCount > 0 && !row.room).sort((a,b) => compareText(a.name,b.name)), [rows]);
+  const eligible = useMemo(() => Array.from(new Map(rows.filter(row => row.roomRequired && row.confirmedCount > 0).map(row => [row.kind+":"+row.id,row])).values()).sort((a,b) => compareText(a.name,b.name)), [rows]);
+  const hasStayConflict = (row: Row, checkIn: string, checkOut: string) => rows.some(item => item.kind === row.kind && item.id === row.id && item.allocation && staysOverlap(checkIn, checkOut, item.allocation.check_in_date, item.allocation.check_out_date));
+  const availableGuestsForStay = eligible.filter(row => !hasStayConflict(row, allocationCheckIn, allocationCheckOut));
   const hotelRoomTypes = roomTypes.filter(type => String(type.hotel_id) === String(allocationHotelId) && type.number_of_rooms > 0);
   const selectedAllocationRoomType = hotelRoomTypes.find(type => String(type.id) === String(allocationRoomTypeId));
   const roomOccupancy = (roomNumber: string) => roomRecords
@@ -136,11 +148,14 @@ export default function RoomAllocationRegisterPage() {
     : [];
 
   async function saveInlineAllocation(row: Row) {
-    if (!row.roomRequired || row.confirmedCount <= 0 || row.room) { setError("Only unallocated, confirmed guests requiring a room can be allocated accommodation."); return; }
+    if (!row.roomRequired || row.confirmedCount <= 0) { setError("Only confirmed guests requiring a room can be allocated accommodation."); return; }
     if (!weddingId || !allocationHotelId || !allocationRoomTypeId || !allocationRoomNumber || !allocationCheckIn || !allocationCheckOut) {
       setError("Please select the hotel, room type, room number and dates."); return;
     }
     if (allocationCheckOut <= allocationCheckIn) { setError("Check-out date must be after check-in date."); return; }
+    if (hasStayConflict(row, allocationCheckIn, allocationCheckOut)) { setError("This guest already has a room for overlapping dates. Choose non-overlapping dates."); return; }
+    const bookedHotel = hotels.find(hotel => hotel.id === allocationHotelId);
+    if (bookedHotel && ((bookedHotel.check_in_date && allocationCheckIn < bookedHotel.check_in_date) || (bookedHotel.check_out_date && allocationCheckOut > bookedHotel.check_out_date))) { setError("Stay dates must fall within the selected hotel booking."); return; }
     if (!availableAllocationRoomNumbers.includes(allocationRoomNumber)) { setError("This room is fully occupied. Please choose a room with at least one vacant bed."); return; }
     setSavingId(row.key); setError(""); setNotice("");
     // Check current RSVP and room need again before creating an allocation.
@@ -212,7 +227,7 @@ export default function RoomAllocationRegisterPage() {
   async function cancelRoom(row: Row) {
     if (!row.room || !row.allocation) return;
     const target = row.kind === "family" ? "this family" : "this guest";
-    if (!window.confirm(`Cancel the room allocation for ${target} “${row.name}”? This will remove only this occupant. Other occupants sharing the room will remain allocated.`)) return;
+    if (!window.confirm(`Cancel the room allocation for ${target} “${row.name}” (${formatDate(row.allocation.check_in_date)} – ${formatDate(row.allocation.check_out_date)})? This will remove only this stay. Other occupants and stays will remain allocated.`)) return;
     setError(""); setNotice(""); setSavingId(row.key);
     const roomOccupants = rows
       .filter(item => item.room?.id === row.room?.id)
@@ -294,7 +309,6 @@ export default function RoomAllocationRegisterPage() {
       compareText(x.number ?? "~",y.number ?? "~") || compareText(x.type.room_type,y.type.room_type) || x.key.localeCompare(y.key));
   }, [hotels, roomTypes, roomRecords, rows]);
 
-  const eligible = useMemo(() => rows.filter(row => row.roomRequired && row.confirmedCount > 0), [rows]);
   const matchesGuest = (row: Row) => {
     const ownerName = familyMembers.find(member => member.id === row.ownerId)?.name || "Unassigned";
     if (["priyesh","shobhana","priyena","shobhit"].includes(filter) && ownerName.toLowerCase() !== filter) return false;
@@ -324,12 +338,12 @@ export default function RoomAllocationRegisterPage() {
   }
 
   function renderAllocationForm(row?: Row, block?: RoomBlock) {
-    const selected = block ? pendingGuests.find(item => item.key === allocationGuestKey) : row;
+    const selected = block ? availableGuestsForStay.find(item => item.key === allocationGuestKey) : row;
     const excess = selected && selectedAllocationRoomType ? Math.max(0, selected.confirmedCount - (selectedAllocationRoomType.occupancy_capacity - roomOccupancy(allocationRoomNumber))) : 0;
     return <tr className="bg-blue-50/60"><td colSpan={8} className="px-3 py-3">
       <div className="rounded-xl border border-blue-200 bg-white p-3">
         <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {block ? <div className="lg:col-span-2"><label className="mb-1 block text-xs font-semibold text-slate-700" htmlFor="room-guest">Confirmed guest requiring a room</label><select id="room-guest" value={allocationGuestKey} onChange={e=>setAllocationGuestKey(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"><option value="">Choose a guest or family</option>{pendingGuests.map(guest=><option key={guest.key} value={guest.key}>{guest.name} — {guest.confirmedCount} confirmed</option>)}</select></div> : <>
+          {block ? <div className="lg:col-span-2"><label className="mb-1 block text-xs font-semibold text-slate-700" htmlFor="room-guest">Confirmed guest requiring a room</label><select id="room-guest" value={allocationGuestKey} onChange={e=>setAllocationGuestKey(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"><option value="">Choose a guest or family</option>{availableGuestsForStay.map(guest=><option key={guest.key} value={guest.key}>{guest.name} — {guest.confirmedCount} confirmed</option>)}</select></div> : <>
             <div><label className="mb-1 block text-xs font-semibold text-slate-700">Hotel</label><select value={allocationHotelId} onChange={e=>{setAllocationHotelId(e.target.value);setAllocationRoomTypeId("");setAllocationRoomNumber("");const h=hotels.find(x=>String(x.id)===String(e.target.value));setAllocationCheckIn(h?.check_in_date||"2027-01-25");setAllocationCheckOut(h?.check_out_date||"2027-01-26");}} className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"><option value="">Choose a hotel</option>{hotels.map(h=><option key={h.id} value={h.id}>{h.hotel_name}</option>)}</select></div>
             <div><label className="mb-1 block text-xs font-semibold text-slate-700">Room type</label><select disabled={!allocationHotelId} value={allocationRoomTypeId} onChange={e=>{setAllocationRoomTypeId(e.target.value);setAllocationRoomNumber("");}} className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm disabled:bg-slate-100"><option value="">Choose room type</option>{hotelRoomTypes.map(t=><option key={t.id} value={t.id}>{t.room_type}</option>)}</select></div>
             <div><label className="mb-1 block text-xs font-semibold text-slate-700">Room</label><select disabled={!allocationRoomTypeId} value={allocationRoomNumber} onChange={e=>setAllocationRoomNumber(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm disabled:bg-slate-100"><option value="">Choose a room</option>{availableAllocationRoomNumbers.map(n=><option key={n} value={n}>Room {n} · {Math.max(0, selectedAllocationRoomType!.occupancy_capacity - roomOccupancy(n))} beds free</option>)}</select></div>
@@ -340,7 +354,7 @@ export default function RoomAllocationRegisterPage() {
         <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
           {excess > 0 && <span className="mr-auto text-xs font-medium text-amber-700">{excess} extra bed{excess===1?"":"s"} required</span>}
           <button type="button" onClick={()=>{setAllocatingKey("");setAllocationGuestKey("");}} className="rounded-md border px-3 py-2 text-sm">Cancel</button>
-          <button type="button" disabled={!selected || !!savingId} onClick={()=>selected && void saveInlineAllocation(selected)} className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{selected && savingId===selected.key?"Saving...":"Allocate Room"}</button>
+          <button type="button" disabled={!selected || !!savingId || (selected ? hasStayConflict(selected, allocationCheckIn, allocationCheckOut) : false)} onClick={()=>selected && void saveInlineAllocation(selected)} className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{selected && savingId===selected.key?"Saving...":"Allocate Room"}</button>
         </div>
       </div>
     </td></tr>;
@@ -386,7 +400,7 @@ export default function RoomAllocationRegisterPage() {
                 <td className="px-3 py-3 font-semibold text-slate-900">{roomLabel}</td>
                 <td className="px-3 py-3 text-slate-600">{block.type.room_type}<span className="block text-xs text-slate-500">Capacity {block.type.occupancy_capacity}</span></td>
                 <td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td><td className="px-3 py-3 text-slate-400">—</td>
-                <td className="px-3 py-3"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">Vacant</span><button type="button" disabled={!pendingGuests.length || !!savingId} onClick={()=>openVacantAllocation(block)} className="rounded-md border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">Allocate Room</button></div></td>
+                <td className="px-3 py-3"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">Vacant</span><button type="button" disabled={!eligible.some(guest => !hasStayConflict(guest, block.hotel.check_in_date || "2027-01-25", block.hotel.check_out_date || "2027-01-26")) || !!savingId} onClick={()=>openVacantAllocation(block)} className="rounded-md border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50">Allocate Room</button></div></td>
               </tr>
               {allocatingKey === block.key && renderAllocationForm(undefined,block)}
             </tbody>;

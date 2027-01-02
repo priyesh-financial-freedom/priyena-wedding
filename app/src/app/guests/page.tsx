@@ -83,6 +83,8 @@ type RoomAssignmentDetails = {
   hotelName: string;
   roomNumber: string;
   roomType: string;
+  checkIn: string;
+  checkOut: string;
 };
 
 export default function GuestsPage() {
@@ -95,7 +97,7 @@ export default function GuestsPage() {
   const [allocatedGuestIds, setAllocatedGuestIds] = useState<Set<string>>(new Set());
   const [totalExtraBedsRequired, setTotalExtraBedsRequired] = useState(0);
   const [sharedRoomGroups, setSharedRoomGroups] = useState<SharedRoomGroup[]>([]);
-  const [roomAssignments, setRoomAssignments] = useState<Record<string, RoomAssignmentDetails>>({});
+  const [roomAssignments, setRoomAssignments] = useState<Record<string, RoomAssignmentDetails[]>>({});
   const [weddingId, setWeddingId] = useState<string | null>(null);
   const [refreshGuests, setRefreshGuests] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -179,7 +181,7 @@ export default function GuestsPage() {
       // Read active room occupants from the same accommodation records used by the Accommodation module.
       const { data: activeAllocations, error: allocationsError } = await supabase
         .from("accommodation_allocations")
-        .select("id, hotel_id, guest_family_id, guest_id")
+        .select("id, hotel_id, guest_family_id, guest_id, check_in_date, check_out_date")
         .eq("wedding_id", weddingResult.data?.id ?? "")
         .neq("status", "cancelled");
 
@@ -238,7 +240,7 @@ export default function GuestsPage() {
         const roomTypeNames = new Map((roomTypesResult.data ?? []).map((roomType) => [roomType.id, roomType.room_type]));
         const allocationById = new Map((activeAllocations ?? []).map((allocation) => [allocation.id, allocation]));
         const occupantsByRoom = new Map<string, SharedRoomOccupant[]>();
-        const assignmentDetails: Record<string, RoomAssignmentDetails> = {};
+        const assignmentDetails: Record<string, RoomAssignmentDetails[]> = {};
 
         (rooms ?? []).forEach((room) => {
           const allocation = allocationById.get(room.allocation_id);
@@ -269,7 +271,7 @@ export default function GuestsPage() {
           });
 
           // Older allocations may only have the primary guest on the allocation row.
-          if (allocation.guest_family_id) {
+          if (allocation.guest_family_id && roomOccupants.length === 0) {
             familyIds.add(allocation.guest_family_id);
             if (!uniqueOccupants.has(`family:${allocation.guest_family_id}`)) {
               uniqueOccupants.set(`family:${allocation.guest_family_id}`, {
@@ -279,7 +281,7 @@ export default function GuestsPage() {
               });
             }
           }
-          if (allocation.guest_id) {
+          if (allocation.guest_id && roomOccupants.length === 0) {
             guestIds.add(allocation.guest_id);
             if (!uniqueOccupants.has(`guest:${allocation.guest_id}`)) {
               uniqueOccupants.set(`guest:${allocation.guest_id}`, {
@@ -294,9 +296,14 @@ export default function GuestsPage() {
             hotelName: hotelNames.get(allocation.hotel_id) ?? "Hotel",
             roomNumber: room.room_number ?? "Number not set",
             roomType: roomTypeNames.get(room.room_type_id) ?? "Room",
+            checkIn: allocation.check_in_date,
+            checkOut: allocation.check_out_date,
           };
           uniqueOccupants.forEach((occupant) => {
-            assignmentDetails[`${occupant.type}:${occupant.id}`] = roomDetails;
+            const key = `${occupant.type}:${occupant.id}`;
+            const current = assignmentDetails[key] ?? [];
+            if (!current.some(item => item.hotelName === roomDetails.hotelName && item.roomNumber === roomDetails.roomNumber && item.checkIn === roomDetails.checkIn && item.checkOut === roomDetails.checkOut)) current.push(roomDetails);
+            assignmentDetails[key] = current;
           });
 
           const current = occupantsByRoom.get(roomKey) ?? [];
@@ -323,6 +330,7 @@ export default function GuestsPage() {
           });
         });
         setSharedRoomGroups(groups);
+        Object.values(assignmentDetails).forEach(stays => stays.sort((a,b) => a.checkIn.localeCompare(b.checkIn) || a.checkOut.localeCompare(b.checkOut)));
         setRoomAssignments(assignmentDetails);
       }
 
@@ -581,8 +589,8 @@ export default function GuestsPage() {
     .sort((a, b) => compareRsvpThenRoom(
       a.rsvp_status,
       b.rsvp_status,
-      roomAssignments[`family:${a.id}`]?.roomNumber,
-      roomAssignments[`family:${b.id}`]?.roomNumber,
+      roomAssignments[`family:${a.id}`]?.[0]?.roomNumber,
+      roomAssignments[`family:${b.id}`]?.[0]?.roomNumber,
       a.family_name,
       b.family_name,
     ));
@@ -591,8 +599,8 @@ export default function GuestsPage() {
     .sort((a, b) => compareRsvpThenRoom(
       a.rsvp_status,
       b.rsvp_status,
-      roomAssignments[`guest:${a.id}`]?.roomNumber,
-      roomAssignments[`guest:${b.id}`]?.roomNumber,
+      roomAssignments[`guest:${a.id}`]?.[0]?.roomNumber,
+      roomAssignments[`guest:${b.id}`]?.[0]?.roomNumber,
       a.full_name,
       b.full_name,
     ));
@@ -652,7 +660,7 @@ export default function GuestsPage() {
     const rows: Array<Array<string | number | null>> = [[
       "Guest / Family", "Entry Type", "Persons", "Owner", "Relationship Category",
       "RSVP Status", "Confirmed", "Pending", "Declined", "Arrival Mode", "Arrival Date", "Arrival Time", "Arrival Point", "Arrival Flight/Train No.", "Pickup Required",
-      "Departure Date", "Departure Time", "Departure Point", "Departure Flight/Train No.", "Drop Required", "Room Required", "Room Allocated", "Hotel", "Room Number", "Room Type", "Notes", "Reminder Required",
+      "Departure Date", "Departure Time", "Departure Point", "Departure Flight/Train No.", "Drop Required", "Room Required", "Room Allocated", "Hotel", "Room Number", "Room Type", "Room Check-in", "Room Check-out", "Notes", "Reminder Required",
     ]];
 
     families.forEach((family) => {
@@ -665,7 +673,7 @@ export default function GuestsPage() {
         family.arrival_point ?? "", family.arrival_transport_number ?? "", family.pickup_required ? "Yes" : "No",
         family.departure_date ?? "", family.departure_time ?? "", family.departure_point ?? "", family.departure_transport_number ?? "", family.drop_required ? "Yes" : "No",
         family.room_required ? "Yes" : "No", allocatedFamilyIds.has(family.id) ? "Yes" : "No",
-        room?.hotelName ?? "", room?.roomNumber ?? "", room?.roomType ?? "",
+        room?.map(stay => stay.hotelName).join("\n") ?? "", room?.map(stay => stay.roomNumber).join("\n") ?? "", room?.map(stay => stay.roomType).join("\n") ?? "", room?.map(stay => stay.checkIn).join("\n") ?? "", room?.map(stay => stay.checkOut).join("\n") ?? "",
         family.notes ?? "", family.reminder_required ? "Yes" : "No",
       ]);
     });
@@ -683,7 +691,7 @@ export default function GuestsPage() {
         guest.departure_date ?? "", guest.departure_time ?? "", guest.departure_point ?? "", guest.departure_transport_number ?? "", guest.drop_required ? "Yes" : "No",
         guest.room_required ? "Yes" : "No",
         allocatedGuestIds.has(guest.id) ? "Yes" : "No",
-        room?.hotelName ?? "", room?.roomNumber ?? "", room?.roomType ?? "",
+        room?.map(stay => stay.hotelName).join("\n") ?? "", room?.map(stay => stay.roomNumber).join("\n") ?? "", room?.map(stay => stay.roomType).join("\n") ?? "", room?.map(stay => stay.checkIn).join("\n") ?? "", room?.map(stay => stay.checkOut).join("\n") ?? "",
         guest.notes ?? "", guest.reminder_required ? "Yes" : "No",
       ]);
     });
@@ -865,6 +873,7 @@ export default function GuestsPage() {
                               </div>
                               <p className="mt-1 text-xs text-slate-500">{details.kind} · {occupant.personsAllocated} {occupant.personsAllocated === 1 ? "person" : "persons"}</p>
                               <p className="mt-1 text-xs text-slate-500">Owner: {details.owner} · Category: {details.category}</p>
+                              {(roomAssignments[`${occupant.type}:${occupant.id}`] ?? []).filter(stay => stay.hotelName !== group.hotelName || stay.roomNumber !== group.roomNumber).map(stay => <p key={stay.hotelName+stay.roomNumber+stay.checkIn} className="mt-1 text-xs font-medium text-blue-700">{stay.hotelName} · Room {stay.roomNumber} · {stay.checkIn} – {stay.checkOut}</p>)}
                               {occupant.type === "guest" && (
                                 <button
                                   type="button"
@@ -883,7 +892,7 @@ export default function GuestsPage() {
                           );
                           return <div key={`${occupant.type}:${occupant.id}`} className="rounded-lg bg-slate-50">
                             {details.href ? <Link href={details.href} className="block">{content}</Link> : content}
-                            <div className="flex justify-end px-3 pb-2">{reminderCheckbox(occupant.type, occupant.id, details.name, details.reminder)}</div>
+                            <div className="flex flex-wrap items-center justify-end gap-3 px-3 pb-2">{details.rsvp === "confirmed" && <Link href={`/accommodation/allocations?guestType=${occupant.type}&guestId=${encodeURIComponent(occupant.id)}&returnTo=guests`} className="text-xs font-semibold text-blue-700 underline underline-offset-2">Add Stay</Link>}{reminderCheckbox(occupant.type, occupant.id, details.name, details.reminder)}</div>
                           </div>;
                         })}
                       </div>
@@ -921,11 +930,11 @@ export default function GuestsPage() {
                               <h3 className="text-lg font-semibold text-slate-900">
                                 {family.family_name}
                               </h3>
-                              {roomAssignments[`family:${family.id}`] && (
-                                <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                                  {roomAssignments[`family:${family.id}`].hotelName} · Room {roomAssignments[`family:${family.id}`].roomNumber}
+                              {(roomAssignments[`family:${family.id}`] ?? []).map(stay => (
+                                <span key={stay.hotelName+stay.roomNumber+stay.checkIn+stay.checkOut} className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
+                                  {stay.hotelName} · Room {stay.roomNumber} · {stay.checkIn} – {stay.checkOut}
                                 </span>
-                              )}
+                              ))}
                             </div>
 
                             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-500">
@@ -968,8 +977,8 @@ export default function GuestsPage() {
                         <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${allocatedFamilyIds.has(family.id) ? "bg-green-100 text-green-700" : family.room_required ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>
                           {allocatedFamilyIds.has(family.id) ? "Room Allocated" : family.room_required ? "Room Not Allocated" : "Room Not Required"}
                         </span>
-                        {family.room_required && family.confirmed_count > 0 && !allocatedFamilyIds.has(family.id) && (
-                          <Link href={`/accommodation/allocations?guestType=family&guestId=${encodeURIComponent(family.id)}&returnTo=guests`} className="text-xs font-semibold text-blue-700 underline underline-offset-2">Allocate Room</Link>
+                        {family.room_required && family.confirmed_count > 0 && (
+                          <Link href={`/accommodation/allocations?guestType=family&guestId=${encodeURIComponent(family.id)}&returnTo=guests`} className="text-xs font-semibold text-blue-700 underline underline-offset-2">{allocatedFamilyIds.has(family.id) ? "Add Stay" : "Allocate Room"}</Link>
                         )}
                         {!allocatedFamilyIds.has(family.id) && (
                           <button type="button" onClick={() => updateRoomRequirement("family", family.id, !family.room_required)} className="text-xs font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900">
@@ -1013,11 +1022,11 @@ export default function GuestsPage() {
                               <h3 className="text-lg font-semibold text-slate-900">
                                 {guest.full_name}
                               </h3>
-                              {roomAssignments[`guest:${guest.id}`] && (
-                                <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                                  {roomAssignments[`guest:${guest.id}`].hotelName} · Room {roomAssignments[`guest:${guest.id}`].roomNumber}
+                              {(roomAssignments[`guest:${guest.id}`] ?? []).map(stay => (
+                                <span key={stay.hotelName+stay.roomNumber+stay.checkIn+stay.checkOut} className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
+                                  {stay.hotelName} · Room {stay.roomNumber} · {stay.checkIn} – {stay.checkOut}
                                 </span>
-                              )}
+                              ))}
 
                               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
                                 Individual
@@ -1105,8 +1114,8 @@ export default function GuestsPage() {
                           <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${allocatedGuestIds.has(guest.id) ? "bg-green-100 text-green-700" : guest.room_required ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>
                             {allocatedGuestIds.has(guest.id) ? "Room Allocated" : guest.room_required ? "Room Not Allocated" : "Room Not Required"}
                           </span>
-                          {guest.room_required && guest.rsvp_status === "confirmed" && !allocatedGuestIds.has(guest.id) && (
-                            <Link href={`/accommodation/allocations?guestType=guest&guestId=${encodeURIComponent(guest.id)}&returnTo=guests`} className="text-xs font-semibold text-blue-700 underline underline-offset-2">Allocate Room</Link>
+                          {guest.room_required && guest.rsvp_status === "confirmed" && (
+                            <Link href={`/accommodation/allocations?guestType=guest&guestId=${encodeURIComponent(guest.id)}&returnTo=guests`} className="text-xs font-semibold text-blue-700 underline underline-offset-2">{allocatedGuestIds.has(guest.id) ? "Add Stay" : "Allocate Room"}</Link>
                           )}
                           {!allocatedGuestIds.has(guest.id) && (
                             <button type="button" onClick={() => updateRoomRequirement("guest", guest.id, !guest.room_required)} className="text-xs font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900">
