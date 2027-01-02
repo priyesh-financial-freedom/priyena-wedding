@@ -424,7 +424,7 @@ export default function ExpensesPage() {
             <h2 className="font-semibold">Existing Payments Not Linked to an Expense</h2>
             <p className="mt-1 text-xs text-slate-500">Payments recorded without an associated planned expense.</p>
             <div className="mt-3 divide-y">{standalonePayments.map(p=><div key={p.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
-              <div><p className="font-medium">{p.notes || "Payment"}</p><p className="text-xs text-slate-500">{p.payment_date ? formatDate(p.payment_date) : "Date not recorded"} · {categories.find(c=>c.id===p.category_id)?.name || "Uncategorised"} · {p.paid_by || "Paid by not recorded"}</p></div>
+              <div><p className="text-lg font-bold leading-snug text-slate-900">{p.notes || "Payment"}</p><p className="text-xs text-slate-500">{p.payment_date ? formatDate(p.payment_date) : "Date not recorded"} · {categories.find(c=>c.id===p.category_id)?.name || "Uncategorised"} · {p.paid_by || "Paid by not recorded"}</p></div>
               <strong>{money(Number(p.payment_amount))}</strong>{renderPaymentActions(p)}</div>)}</div>
           </section>}
             </>
@@ -441,14 +441,14 @@ function ExpenseGroup({ title, subtitle, items, paidByExpense, categories, payme
   paymentFor?: string; paymentPanel?: ReactNode; saving: boolean; renderPaymentActions: (p: Payment) => ReactNode;
 }) {
   return <section className="mb-6 rounded-2xl border border-[#eadfd5] bg-white shadow-sm">
-    <div className="border-b border-[#f0e5dd] px-5 py-4"><h2 className="font-semibold">{title} <span className="ml-1 text-sm font-normal text-slate-400">({items.length})</span></h2><p className="mt-1 text-xs text-slate-500">{subtitle}</p></div>
+    <div className="border-b border-[#f0e5dd] px-5 py-4"><h2 className="text-lg font-bold text-slate-900">{title} <span className="ml-1 text-sm font-normal text-slate-400">({items.length})</span></h2><p className="mt-1 text-xs text-slate-500">{subtitle}</p></div>
     {items.length===0 ? <p className="p-6 text-sm text-slate-400">No expenses in this section.</p> :
       <div className="divide-y divide-slate-100">{items.map(e=>{
         const paid=paidByExpense.get(e.id)??0, balance=Math.max(0,Number(e.budget_amount)-paid);
         const history=payments.filter(p=>p.budget_item_id===e.id);
         return <article key={e.id} className="px-5 py-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0"><p className="font-medium">{e.description}</p><p className="mt-1 text-xs text-slate-500">{categories.find(c=>c.id===e.category_id)?.name || "Category"}{e.vendor_name? " · "+e.vendor_name:""}{e.expected_payment_date? " · Due "+formatDate(e.expected_payment_date):""}</p>
+            <div className="min-w-0"><p className="text-lg font-bold leading-snug text-slate-900">{e.description}</p><p className="mt-1 text-xs text-slate-500">{categories.find(c=>c.id===e.category_id)?.name || "Category"}{e.vendor_name? " · "+e.vendor_name:""}{e.expected_payment_date? " · Due "+formatDate(e.expected_payment_date):""}</p>
               {e.notes&&<p className="mt-1 text-xs text-slate-500">{e.notes}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-4 text-sm sm:justify-end"><span>Estimate <strong>{money(Number(e.budget_amount))}</strong></span><span>Paid <strong>{money(paid)}</strong></span><span className={balance>0?"font-semibold text-[#9a6635]":"font-semibold text-green-700"}>{balance>0?"Balance "+money(balance):"Fully paid"}</span>
