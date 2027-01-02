@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/lib/dateUtils";
+import { staysOverlap } from "@/lib/accommodationDates";
 import { downloadExcelWorkbook } from "@/lib/excelExport";
 
 type Hotel = {
@@ -328,27 +329,15 @@ export default function AccommodationAllocationsPage() {
   const plannedRoomOccupancy = existingRoomOccupancy + occupancyTotal;
   const extraBedsRequired = Math.max(0, plannedRoomOccupancy - capacity);
 
-  const allocatedFamilyIds = useMemo(
-    () =>
-      new Set(
-        allocations.flatMap((row) =>
-          row.occupants
-            .map((occupant) => occupant.guest_family_id)
-            .filter(Boolean),
-        ) as string[],
-      ),
-    [allocations],
-  );
-
-  const allocatedGuestIds = useMemo(
-    () =>
-      new Set(
-        allocations.flatMap((row) =>
-          row.occupants.map((occupant) => occupant.guest_id).filter(Boolean),
-        ) as string[],
-      ),
-    [allocations],
-  );
+  // A guest is available when their existing bookings do not overlap the selected nights.
+  function guestHasConflict(type: "family" | "guest", id: string, start: string, end: string) {
+    return allocations.some(row => staysOverlap(start, end, row.allocation.check_in_date, row.allocation.check_out_date) &&
+      (row.occupants.some(occupant => type === "family" ? occupant.guest_family_id === id : occupant.guest_id === id) ||
+       (row.occupants.length === 0 && (type === "family" ? row.allocation.guest_family_id === id : row.allocation.guest_id === id))));
+  }
+  const conflictingAllocations = allocations.filter(row => staysOverlap(checkIn, checkOut, row.allocation.check_in_date, row.allocation.check_out_date));
+  const allocatedFamilyIds = new Set(conflictingAllocations.flatMap(row => row.occupants.length ? row.occupants.map(occupant => occupant.guest_family_id).filter(Boolean) : row.allocation.guest_family_id ? [row.allocation.guest_family_id] : []) as string[]);
+  const allocatedGuestIds = new Set(conflictingAllocations.flatMap(row => row.occupants.length ? row.occupants.map(occupant => occupant.guest_id).filter(Boolean) : row.allocation.guest_id ? [row.allocation.guest_id] : []) as string[]);
 
   const usedRoomCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -479,6 +468,11 @@ export default function AccommodationAllocationsPage() {
       return;
     }
 
+    const bookedHotel = hotels.find(hotel => hotel.id === hotelId);
+    if (bookedHotel && ((bookedHotel.check_in_date && checkIn < bookedHotel.check_in_date) || (bookedHotel.check_out_date && checkOut > bookedHotel.check_out_date))) {
+      setError("The selected stay must fall within this hotel booking’s check-in and check-out dates."); return;
+    }
+
     if (occupants.length === 0) {
       setError("Please add at least one occupant.");
       return;
@@ -519,11 +513,11 @@ export default function AccommodationAllocationsPage() {
 
     for (const occupant of cleanedOccupants) {
       if (occupant.type === "family" && allocatedFamilyIds.has(occupant.id)) {
-        setError("This family already has a room allocation. Return to the Guest Directory to review it.");
+        setError("This family already has a room for overlapping dates. Choose a non-overlapping stay.");
         return;
       }
       if (occupant.type === "guest" && allocatedGuestIds.has(occupant.id)) {
-        setError("This guest already has a room allocation. Return to the Guest Directory to review it.");
+        setError("This guest already has a room for overlapping dates. Choose a non-overlapping stay.");
         return;
       }
     }
@@ -912,7 +906,7 @@ export default function AccommodationAllocationsPage() {
                   {partiallyFilledRooms.map((row) => {
                     const alreadyInRoom = row.occupants.some((occupant) => guestContext?.type === "family" ? occupant.guest_family_id === guestContext.id : occupant.guest_id === guestContext?.id);
                     const requiredPersons = guestContext?.type === "family" ? (families.find((family) => family.id === guestContext.id)?.confirmed_count || 1) : 1;
-                    const canFitSelectedGuest = !alreadyInRoom && row.remaining >= requiredPersons;
+                    const canFitSelectedGuest = !alreadyInRoom && row.remaining >= requiredPersons && (!guestContext || !guestHasConflict(guestContext.type, guestContext.id, row.allocation.check_in_date, row.allocation.check_out_date));
                     return (
                       <button key={row.room.id} type="button" disabled={!canFitSelectedGuest} onClick={() => {
                         setSelectedExistingRoomId(row.room.id);
@@ -942,13 +936,15 @@ export default function AccommodationAllocationsPage() {
                 <h3 className="mb-3 text-sm font-semibold text-slate-800">Empty rooms — select a physical room number</h3>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {availableNumberedRooms.map(({ roomType, hotel, number }) => (
-                    <button key={`${roomType.id}:${number}`} type="button" onClick={() => {
+                    <button key={`${roomType.id}:${number}`} type="button" disabled={Boolean(guestContext && guestHasConflict(guestContext.type, guestContext.id, hotel?.check_in_date || DEFAULT_CHECK_IN, hotel?.check_out_date || DEFAULT_CHECK_OUT))} onClick={() => {
                       setSelectedExistingRoomId(null);
                       setHotelId(roomType.hotel_id);
                       setRoomTypeId(roomType.id);
                       setRoomNumber(String(number));
+                      setCheckIn(hotel?.check_in_date || DEFAULT_CHECK_IN);
+                      setCheckOut(hotel?.check_out_date || DEFAULT_CHECK_OUT);
                       document.getElementById("new-room-allocation")?.scrollIntoView({behavior: "smooth"});
-                    }} className={`rounded-xl border p-4 text-left transition hover:border-blue-500 ${roomNumber === String(number) && roomTypeId === roomType.id ? "border-blue-600 bg-blue-50" : "border-slate-200"}`}>
+                    }} className={`rounded-xl border p-4 text-left transition hover:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed ${roomNumber === String(number) && roomTypeId === roomType.id ? "border-blue-600 bg-blue-50" : "border-slate-200"}`}>
                       <span className="block font-semibold text-slate-900">{hotel?.hotel_name || "Hotel"} · Room {number}</span>
                       <span className="mt-1 block text-sm text-slate-600">{roomType.room_type}</span>
                       <span className="mt-2 block text-sm font-medium text-green-700">Available</span>
@@ -968,6 +964,8 @@ export default function AccommodationAllocationsPage() {
                     setRoomNumber("");
                     setHotelId(room.hotel_id);
                     setRoomTypeId(room.id);
+                    setCheckIn(hotel?.check_in_date || DEFAULT_CHECK_IN);
+                    setCheckOut(hotel?.check_out_date || DEFAULT_CHECK_OUT);
                     document.getElementById("new-room-allocation")?.scrollIntoView({behavior: "smooth"});
                   }} className={`rounded-xl border p-4 text-left transition hover:border-blue-500 ${roomTypeId === room.id ? "border-blue-600 bg-blue-50" : "border-slate-200"}`}>
                     <span className="block font-semibold text-slate-900">{hotel?.hotel_name || "Hotel"}</span>
