@@ -50,7 +50,7 @@ export default function RoomAllocationRegisterPage() {
     if (wedding.error || !wedding.data) { setError("Could not load wedding details."); setLoading(false); return; }
     setWeddingId(wedding.data.id);
     const [h, rt, f, g, a, members] = await Promise.all([
-      supabase.from("accommodation_hotels").select("id,hotel_name,check_in_date,check_out_date").eq("wedding_id", wedding.data.id).order("hotel_name"),
+      supabase.from("accommodation_hotels").select("id,hotel_name,check_in_date,check_out_date").eq("wedding_id", wedding.data.id).order("check_in_date", { ascending: true, nullsFirst: false }).order("check_out_date", { ascending: true, nullsFirst: false }).order("hotel_name"),
       supabase.from("accommodation_room_types").select("id,hotel_id,room_type,number_of_rooms,occupancy_capacity,room_number_start,room_number_end").order("room_type"),
       supabase.from("guest_families").select("id,family_name,guest_count,room_required,guest_owner_id,relationship_category,rsvp_status,confirmed_count,pending_count,declined_count").eq("wedding_id", wedding.data.id).order("family_name"),
       supabase.from("guests").select("id,full_name,room_required,guest_owner_id,relationship_category,rsvp_status").eq("wedding_id", wedding.data.id).is("guest_family_id", null).order("full_name"),
@@ -95,7 +95,7 @@ export default function RoomAllocationRegisterPage() {
       const linked = occupants.filter(o => o.allocation_room_id === room.id);
       return [{ room, allocation, persons: linked.length ? linked.reduce((sum, o) => sum + Number(o.persons_allocated || 0), 0) : Number(room.persons_allocated || 0) }];
     });
-    setHotels(hotelsData); setRoomTypes(typesData); setRows(built); setRoomRecords(records); setLoading(false);
+    setHotels(hotelsData.filter(hotel => typesData.some(type => type.hotel_id === hotel.id && type.number_of_rooms > 0) || allocations.some(allocation => allocation.hotel_id === hotel.id))); setRoomTypes(typesData); setRows(built); setRoomRecords(records); setLoading(false);
   }
 
   useEffect(() => { void loadData(); }, []);
@@ -125,7 +125,7 @@ export default function RoomAllocationRegisterPage() {
   }
 
   const pendingGuests = useMemo(() => rows.filter(row => row.roomRequired && row.confirmedCount > 0 && !row.room).sort((a,b) => compareText(a.name,b.name)), [rows]);
-  const hotelRoomTypes = roomTypes.filter(type => String(type.hotel_id) === String(allocationHotelId));
+  const hotelRoomTypes = roomTypes.filter(type => String(type.hotel_id) === String(allocationHotelId) && type.number_of_rooms > 0);
   const selectedAllocationRoomType = hotelRoomTypes.find(type => String(type.id) === String(allocationRoomTypeId));
   const roomOccupancy = (roomNumber: string) => roomRecords
     .filter(item => item.room.room_type_id === allocationRoomTypeId && item.room.room_number === roomNumber && item.allocation.hotel_id === allocationHotelId)
@@ -290,7 +290,7 @@ export default function RoomAllocationRegisterPage() {
     }
     for (const block of blocks.values()) block.guests.sort((x,y) => compareText(x.name,y.name) || x.key.localeCompare(y.key));
     return Array.from(blocks.values()).sort((x,y) =>
-      compareText(x.hotel.hotel_name,y.hotel.hotel_name) || x.hotel.id.localeCompare(y.hotel.id) ||
+      compareText(x.hotel.check_in_date ?? "9999-12-31",y.hotel.check_in_date ?? "9999-12-31") || compareText(x.hotel.check_out_date ?? "9999-12-31",y.hotel.check_out_date ?? "9999-12-31") || compareText(x.hotel.hotel_name,y.hotel.hotel_name) || x.hotel.id.localeCompare(y.hotel.id) ||
       compareText(x.number ?? "~",y.number ?? "~") || compareText(x.type.room_type,y.type.room_type) || x.key.localeCompare(y.key));
   }, [hotels, roomTypes, roomRecords, rows]);
 
