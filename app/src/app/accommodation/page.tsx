@@ -58,7 +58,7 @@ export default function AccommodationPage() {
           supabase
             .from("accommodation_hotels")
             .select("*")
-            .order("created_at", { ascending: true }),
+            .order("check_in_date", { ascending: true, nullsFirst: false }).order("check_out_date", { ascending: true, nullsFirst: false }).order("hotel_name"),
 
           supabase
             .from("accommodation_room_types")
@@ -104,7 +104,13 @@ export default function AccommodationPage() {
       );
 
       setWeddingId(weddingResult.data?.id ?? null);
-      setHotels(hotelsResult.data ?? []);
+      // Retired hotels with zero inventory and no active room allocations are kept for history, not shown in the active hotel list.
+      const loadedTypes = roomTypesResult.data ?? [];
+      const activeTypeIds = new Set((allocationResult.data ?? []).filter(room => activeAllocationIds.has(room.allocation_id)).map(room => room.room_type_id));
+      setHotels((hotelsResult.data ?? []).filter(hotel => {
+        const types = loadedTypes.filter(type => type.hotel_id === hotel.id);
+        return types.length === 0 || types.some(type => type.number_of_rooms > 0 || activeTypeIds.has(type.id));
+      }));
       setRoomTypes(roomTypesResult.data ?? []);
       setAllocationRooms(
         (allocationResult.data ?? []).filter((room) =>
