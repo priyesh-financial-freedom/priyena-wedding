@@ -154,6 +154,8 @@ export default function RoomAllocationRegisterPage() {
     }
     if (allocationCheckOut <= allocationCheckIn) { setError("Check-out date must be after check-in date."); return; }
     if (hasStayConflict(row, allocationCheckIn, allocationCheckOut)) { setError("This guest already has a room for overlapping dates. Choose non-overlapping dates."); return; }
+    const bookedHotel = hotels.find(hotel => hotel.id === allocationHotelId);
+    if (bookedHotel && ((bookedHotel.check_in_date && allocationCheckIn < bookedHotel.check_in_date) || (bookedHotel.check_out_date && allocationCheckOut > bookedHotel.check_out_date))) { setError("Stay dates must fall within the selected hotel booking."); return; }
     if (!availableAllocationRoomNumbers.includes(allocationRoomNumber)) { setError("This room is fully occupied. Please choose a room with at least one vacant bed."); return; }
     setSavingId(row.key); setError(""); setNotice("");
     // Check current RSVP and room need again before creating an allocation.
