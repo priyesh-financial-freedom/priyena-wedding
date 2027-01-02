@@ -158,7 +158,7 @@ export default function AccommodationAllocationsPage() {
         .from("accommodation_hotels")
         .select("id, hotel_name, check_in_date, check_out_date")
         .eq("wedding_id", wedding.id)
-        .order("hotel_name"),
+        .order("check_in_date", { ascending: true, nullsFirst: false }).order("check_out_date", { ascending: true, nullsFirst: false }).order("hotel_name"),
 
       supabase
         .from("accommodation_room_types")
@@ -196,7 +196,9 @@ export default function AccommodationAllocationsPage() {
     if (guestsResult.error) setError(guestsResult.error.message);
     if (allocationsResult.error) setError(allocationsResult.error.message);
 
-    setHotels(hotelsResult.data || []);
+    const loadedTypes = roomTypesResult.data || [];
+    const loadedAllocations = allocationsResult.data || [];
+    setHotels((hotelsResult.data || []).filter(hotel => loadedTypes.some(type => type.hotel_id === hotel.id && type.number_of_rooms > 0) || loadedAllocations.some(allocation => allocation.hotel_id === hotel.id)));
     setRoomTypes(roomTypesResult.data || []);
     setFamilies(familiesResult.data || []);
     setGuests(guestsResult.data || []);
@@ -303,7 +305,7 @@ export default function AccommodationAllocationsPage() {
   const selectedRoomType = roomTypes.find((room) => room.id === roomTypeId);
 
   const selectedHotelRoomTypes = useMemo(
-    () => roomTypes.filter((room) => room.hotel_id === hotelId),
+    () => roomTypes.filter((room) => room.hotel_id === hotelId && room.number_of_rooms > 0),
     [roomTypes, hotelId],
   );
 
@@ -375,7 +377,7 @@ export default function AccommodationAllocationsPage() {
     return numbers;
   }, [allocations]);
 
-  const availableNumberedRooms = useMemo(() => roomTypes.flatMap((roomType) => {
+  const availableNumberedRooms = useMemo(() => [...roomTypes].sort((a, b) => hotels.findIndex(hotel => hotel.id === a.hotel_id) - hotels.findIndex(hotel => hotel.id === b.hotel_id) || (a.room_number_start ?? 0) - (b.room_number_start ?? 0)).flatMap((roomType) => {
     if (roomType.room_number_start == null || roomType.room_number_end == null) return [];
     const hotel = hotels.find((item) => item.id === roomType.hotel_id);
     return Array.from({ length: roomType.room_number_end - roomType.room_number_start + 1 }, (_, index) => roomType.room_number_start! + index)
